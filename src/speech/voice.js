@@ -120,34 +120,58 @@ export async function preload(ids) {
   // 的情况（实测踩到：buffers 里已有数据，await 却永远不返回）。
   // 27 条串行约 1.5 秒，换来的是确定性 —— 这个代价值得。
   for (const id of list) {
-    if (buffers.has(id)) { loaded.push(id); continue; }
-
-    try {
-      const res = await fetch(`${BASE}/${id}${EXT}`, { cache: 'force-cache' });
-      if (!res.ok) {
-        missing.add(id);
-        failed.push(id);
-        continue;
-      }
-      const arr = await res.arrayBuffer();
-      const buf = await decode(ctx, arr);
-      if (buf) {
-        buffers.set(id, buf);
-        loaded.push(id);
-      } else {
-        missing.add(id);
-        failed.push(id);
-      }
-    } catch (_) {
-      missing.add(id);
-      failed.push(id);
-    }
+    const ok = await loadOne(id);
+    if (ok) loaded.push(id);
+    else failed.push(id);
   }
 
   if (failed.length > 0) {
     console.warn(`[T5] ${failed.length} 条台词文件缺失，将回退到浏览器 TTS：${failed.join(', ')}`);
   }
   return { loaded, missing: failed };
+}
+
+/** 正在加载中的 id -> Promise，避免同一条被重复 fetch + decode */
+const loadingIds = new Map();
+
+/**
+ * 加载单条台词。
+ *
+ * 单独抽出来，是因为【播报时也需要它】：speak() 可能在 preload 还没跑完时
+ * 就被调用（开场旁白、第一次偏离提示都可能早于加载结束）。
+ * 以前那种情况会被当成"文件缺失"，反而对着一份存在的 mp3 播
+ * 「语音资源缺失」—— 玩家听到的是一句错误的报错。
+ *
+ * @param {string} id
+ * @returns {Promise<boolean>} 是否可用
+ */
+function loadOne(id) {
+  if (!ctx) return Promise.resolve(false);
+  if (buffers.has(id)) return Promise.resolve(true);
+  if (missing.has(id)) return Promise.resolve(false);
+  if (loadingIds.has(id)) return loadingIds.get(id);
+
+  const p = (async () => {
+    try {
+      const res = await fetch(`${BASE}/${id}${EXT}`, { cache: 'force-cache' });
+      if (!res.ok) { missing.add(id); return false; }
+
+      const arr = await res.arrayBuffer();
+      const buf = await decode(ctx, arr);
+      if (!buf) { missing.add(id); return false; }
+
+      buffers.set(id, buf);
+      return true;
+    } catch (_) {
+      missing.add(id);
+      return false;
+    } finally {
+      loadingIds.delete(id);
+    }
+  })();
+
+  loadingIds.set(id, p);
+  return p;
 }
 
 /**
@@ -225,19 +249,45 @@ function enqueue(lineId, priority) {
 }
 
 function playNow(lineId, priority) {
+  // ① 已加载：直接播
   const buf = buffers.get(lineId);
+  if (buf) return startBuffer(lineId, priority, buf);
 
-  if (!buf) {
-    // 缺文件：回退到浏览器 TTS。
-    // 这不是"优雅降级"，而是保证玩家至少能听到内容 ——
-    // 纯音频游戏里没有声音等于没有信息。
+  // ② 确认缺失（404 或解码失败）：只有这种才是真的"素材缺失"
+  if (missing.has(lineId)) {
     fallbackTts(lineId);
     current = null;
     drainQueue();
     return false;
   }
 
+  // ③ 既没在缓冲区、也不在缺失名单 —— 说明它还没加载完，
+  //    而不是不存在。以前这里直接当成缺失，于是对着一份确实存在的
+  //    mp3 播「语音资源缺失，请检查素材文件」，玩家听到的是假报错。
+  //    正确做法：等它加载完再播，加载期间占住 current 防止句子插队。
   if (!ctx) { fallbackTts(lineId); return false; }
+
+  const token = { lineId, priority, source: null, startedAt: 0, pending: true };
+  current = token;
+
+  loadOne(lineId).then((ok) => {
+    if (current !== token) return;      // 等待期间被更高优先级打断，放弃本次
+    current = null;
+
+    if (ok) {
+      startBuffer(lineId, priority, buffers.get(lineId));
+    } else {
+      fallbackTts(lineId);
+      drainQueue();
+    }
+  });
+
+  return false;
+}
+
+/** 真正起播一条已在缓冲区里的台词 */
+function startBuffer(lineId, priority, buf) {
+  if (!buf || !ctx) { fallbackTts(lineId); return false; }
 
   const src = ctx.createBufferSource();
   src.buffer = buf;
