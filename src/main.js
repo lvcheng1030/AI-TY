@@ -34,6 +34,8 @@ import * as sonar from './ui/sonar.js';
 // —— T7 任务与单局 ——
 import * as tasks from './game/tasks.js';
 import * as session from './game/session.js';
+// —— 随机车辆事件 ——
+import * as traffic from './world/traffic.js';
 
 /** 全局上下文，方便调试时在控制台查看 */
 export const ctx = {
@@ -56,6 +58,17 @@ function boot() {
   // 2) 单局与任务状态
   session.init();
   tasks.init();
+
+  // 2.5) 随机车辆：右侧马路上偶尔会有车开过去
+  traffic.init();
+
+  // 撞到人：把人推回人行道，再播一句提示。
+  // 不做扣血/结束——这一杖只是难听，不是失败。
+  bus.on('traffic:hit', () => {
+    const p = player.getState();
+    player.teleport(Math.min(3.4, Math.max(3.0, p.x - 3.0)), p.z, p.heading);
+    voice.speak('S_BLOCKED', { priority: voice.PRIORITY.URGENT });
+  });
 
   // 3) 台词模块（只做准备，不创建 AudioContext）
   voice.init();
@@ -262,6 +275,9 @@ function startLoop() {
 
       const p = player.getState();
       audio.setListener({ x: p.x, z: p.z, heading: p.heading });
+
+      // 随机车辆：推进位置、更新定位声源、必要时按喇叭/判定撞人
+      traffic.update(dt, p);
 
       // 路面也每帧同步一次，而不是只依赖 surface:changed 事件。
       //

@@ -583,6 +583,58 @@ function getImpulse(seconds) {
 
 /* ------------------------- 通用音效 ------------------------- */
 
+/**
+ * 汽车喇叭：两声锯齿波，空间化到车辆位置。
+ *
+ * 由 traffic.js 在车辆接近时调用。作用是让"真的有车开过来"和
+ * "背景里一直在的车流"能被区分开 —— 只靠车流声，玩家分不清。
+ */
+export function playHorn(pos) {
+  if (!ensureReady() || !pos) return;
+
+  const panner = ctx.createPanner();
+  panner.panningModel = 'HRTF';
+  panner.distanceModel = 'inverse';
+  panner.refDistance = CONFIG.REF_DISTANCE;
+  panner.rolloffFactor = CONFIG.ROLLOFF;
+  panner.maxDistance = CONFIG.MAX_DISTANCE;
+  setPannerPosition(panner, pos);
+
+  const t0 = ctx.currentTime;
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(0.0001, t0);
+  g.gain.linearRampToValueAtTime(0.32, t0 + 0.02);
+  g.gain.setValueAtTime(0.32, t0 + 0.26);
+  g.gain.exponentialRampToValueAtTime(0.001, t0 + 0.70);
+
+  const o1 = ctx.createOscillator();
+  o1.type = 'sawtooth';
+  o1.frequency.value = 392;
+
+  const o2 = ctx.createOscillator();
+  o2.type = 'sawtooth';
+  o2.frequency.value = 523;
+
+  o1.connect(g);
+  o2.connect(g);
+  g.connect(panner);
+  panner.connect(master);
+
+  o1.start(t0);
+  o2.start(t0);
+  o1.stop(t0 + 0.75);
+  o2.stop(t0 + 0.75);
+
+  o1.onended = () => {
+    try {
+      o1.disconnect();
+      o2.disconnect();
+      g.disconnect();
+      panner.disconnect();
+    } catch (_) {}
+  };
+}
+
 /** 播放非空间化音效（提示音、碰撞音等） */
 export function playSfx(name, { gain = 0.6 } = {}) {
   if (!ensureReady()) return;

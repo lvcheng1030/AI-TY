@@ -1155,9 +1155,25 @@ const TEMPLATE = `
     <li>戴上耳机。外放听不出方向，这一局等于白玩。</li>
     <li>走路：<kbd>W</kbd> 前进，<kbd>S</kbd> 后退，<kbd>A</kbd> 左转，<kbd>D</kbd> 右转。按住不放是连续走。</li>
     <li>敲杖：<kbd>空格</kbd>。回声里带着距离 —— 越远，回得越晚、拖得越长。</li>
+    <li>显像：<kbd>F</kbd> 是「带显像的敲杖」，能看见周围 8 米的实体；<kbd>空格</kbd> 只有声音。两者声音完全一样。</li>
     <li>说话：按住 <kbd>T</kbd>，说「往前走」「向左走」「帮我读一下前方告示牌」。听不清它会追问，不确定它会说不懂。</li>
     <li>听不准方向就<strong>原地转身再听</strong>。人耳分不出正前与正后（我们实测过），转身是唯一可靠的消歧办法。</li>
   </ul>
+
+  <section class="t6-card" aria-labelledby="t6-title-attn">
+    <h2 id="t6-title-attn">注意力：每局 6 次</h2>
+    <p><kbd>F</kbd> 每用一次，扣 1 点注意力；6 次用完，就只剩耳朵走完剩下的路。</p>
+    <p>为什么不给无限次：全黑太难，常开又太简单。做成有限次数之后，
+      <strong>「这一杖值不值得看」变成了你自己的判断</strong> —— 而不是系统替你调难度。</p>
+    <p class="t6-note">调试用：<kbd>F9</kbd> 或屏幕左下角连点两下，可以打开无限注意力。</p>
+  </section>
+
+  <section class="t6-card" aria-labelledby="t6-title-car">
+    <h2 id="t6-title-car">当心车</h2>
+    <p>右手边是马路，车流声一直在。偶尔会有一辆车真的开过去：
+      <strong>它会从正前方一路移到你的右后方</strong>，靠近时还会按喇叭。</p>
+    <p>如果你正走在马路上，会被撞到 —— 人被推回人行道，这一下不会结束游戏，但很难听。</p>
+  </section>
 
   <section class="t6-card" aria-labelledby="t6-title-ear">
     <h2 id="t6-title-ear">耳机检查</h2>
