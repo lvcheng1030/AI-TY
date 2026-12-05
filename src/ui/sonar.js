@@ -153,7 +153,10 @@ function resolveTarget(p, t0) {
 
   const obstacle = (s.obstacles || []).find((o) => o.id === p.obstacleId);
   if (!obstacle) return null;
-  return { kind: 'obstacle', rect: obstacle.rect, baseY, topY, dist: p.distance, t0 };
+  return {
+    kind: 'obstacle', id: obstacle.id, rect: obstacle.rect,
+    baseY, topY, dist: p.distance, t0
+  };
 }
 
 /* ------------------------- 坐标变换 ------------------------- */
@@ -483,58 +486,290 @@ function drawOutline(now, w, h) {
   c2d.save();
   c2d.globalCompositeOperation = 'lighter';
 
-  if (target.kind === 'sign') {
-    drawSignPanel(target, alpha);
-  } else {
-    drawBox(target.rect, target.baseY, target.topY, alpha);
-  }
+  const model = buildModel(target);
+  if (!model) return;
+
+  strokeSegments(model.strong, C_STRONG(alpha), 1.7);
+  strokeSegments(model.mid, C_MID(alpha), 1.15);
+  strokeSegments(model.soft, C_SOFT(alpha), 0.9);
 
   c2d.restore();
 }
 
-/** 障碍物：地面一圈 + 顶部一圈 + 四条竖棱，画成一个轻线框盒子 */
-function drawBox(rect, baseY, topY, alpha) {
-  const [x, z, rw, rh] = rect;
-  const corners = [
-    [x, z], [x + rw, z], [x + rw, z + rh], [x, z + rh]
-  ];
+/* ------------------------- 线框模型 ------------------------- */
 
-  const ground = corners.map(([cx, cz]) => [cx, baseY, cz]);
-  const top = corners.map(([cx, cz]) => [cx, topY, cz]);
+/**
+ * 把物体画成"能认出来是什么"的线框，而不是一个盒子。
+ *
+ * 全部用世界坐标的线段表示，投影时自然得到正确透视；
+ * 分 strong / mid / soft 三档线宽，让主体结构比辅助线更实。
+ */
 
-  strokeWorld([...ground, ground[0]], C_STRONG(alpha), 1.7);
-  strokeWorld([...top, top[0]], C_MID(alpha), 1.2);
+/** 把一组线段一次性描出来（每条独立，不连成折线） */
+function strokeSegments(segs, style, width) {
+  if (!segs || segs.length === 0) return;
 
-  for (let i = 0; i < 4; i++) {
-    strokeWorld([ground[i], top[i]], C_SOFT(alpha), 1);
+  const w = window.innerWidth;
+  const h = window.innerHeight;
+
+  c2d.beginPath();
+  for (const [a, b] of segs) {
+    const ca = toCam(a[0], a[2]);
+    const cb = toCam(b[0], b[2]);
+    const qa = project(ca.x, a[1], ca.z, w, h);
+    const qb = project(cb.x, b[1], cb.z, w, h);
+    if (!qa || !qb) continue;
+    c2d.moveTo(qa.x, qa.y);
+    c2d.lineTo(qb.x, qb.y);
   }
+  c2d.strokeStyle = style;
+  c2d.lineWidth = width;
+  c2d.lineCap = 'round';
+  c2d.stroke();
 }
 
-/** 告示牌：一块立在牌面上的薄板 + 一根立杆 */
-function drawSignPanel(target, alpha) {
+/** 竖直平面里的圆（车轮）：绕 x 轴展开 */
+function circleZ(cx, cy, cz, r, n = 20) {
+  const segs = [];
+  let prev = null;
+  for (let i = 0; i <= n; i++) {
+    const a = (i / n) * Math.PI * 2;
+    const p = [cx, cy + Math.sin(a) * r, cz + Math.cos(a) * r];
+    if (prev) segs.push([prev, p]);
+    prev = p;
+  }
+  return segs;
+}
+
+/** 水平圆（桶底/桶口）：绕 y 轴展开 */
+function circleY(cx, cy, cz, r, n = 16) {
+  const segs = [];
+  let prev = null;
+  for (let i = 0; i <= n; i++) {
+    const a = (i / n) * Math.PI * 2;
+    const p = [cx + Math.cos(a) * r, cy, cz + Math.sin(a) * r];
+    if (prev) segs.push([prev, p]);
+    prev = p;
+  }
+  return segs;
+}
+
+/** 根据探测目标挑模型 */
+function buildModel(target) {
+  if (target.kind === 'sign') return signModel(target);
+
+  const [x, z, rw, rh] = target.rect || [];
+  if (!Number.isFinite(rw)) return null;
+
+  const id = target.id || '';
+  if (id === 'bikes') return bikesModel(x, z, rw, rh);
+  if (id === 'lamp') return lampModel(x, z, rw, rh);
+  if (id === 'bin') return binModel(x, z, rw, rh);
+  if (id === 'planter') return planterModel(x, z, rw, rh);
+  if (id === 'teach_wall') return wallModel(x, z, rw, rh);
+
+  return boxModel(target.rect, target.baseY, target.topY);
+}
+
+/** 一排共享单车：三个，各自两个轮子 + 车架三角 + 车把车座 */
+function bikesModel(x, z, rw, rh) {
+  const strong = [];
+  const mid = [];
+  const soft = [];
+
+  const cz = z + rh / 2;
+  const wheelR = 0.31;
+  const count = 3;
+
+  for (let i = 0; i < count; i++) {
+    const bx = x + (rw * (i + 0.5)) / count;
+
+    const fz = cz + 0.40;   // 前轮
+    const bz = cz - 0.40;   // 后轮
+
+    mid.push(...circleZ(bx, wheelR, fz, wheelR));
+    mid.push(...circleZ(bx, wheelR, bz, wheelR));
+
+    const seat = [bx, 0.66, cz - 0.10];
+    const crank = [bx, 0.28, cz + 0.05];
+    const head = [bx, 0.80, cz + 0.34];
+
+    strong.push([[bx, wheelR, bz], seat]);        // 座管
+    strong.push([seat, crank]);                   // 立管
+    strong.push([crank, [bx, wheelR, bz]]);       // 下叉
+    strong.push([seat, head]);                    // 上管
+    strong.push([head, [bx, wheelR, fz]]);        // 前叉
+
+    soft.push([[bx - 0.17, 0.84, cz + 0.36], [bx + 0.17, 0.84, cz + 0.36]]);   // 车把
+    soft.push([[bx - 0.09, 0.70, cz - 0.12], [bx + 0.09, 0.70, cz - 0.12]]);   // 车座
+  }
+
+  return { strong, mid, soft };
+}
+
+/** 告示牌：牌面四周 + 两根立杆 + 一根横档 */
+function signModel(target) {
   const sign = target.sign;
   const [sx, sz] = sign.pos;
   const baseY = target.baseY;
   const topY = target.topY;
 
-  // 牌面沿 sign.facing 的垂直方向展开
   const dir = ((typeof sign.facing === 'number' ? sign.facing : 270) * Math.PI) / 180;
-  const hw = 0.45;
+  const hw = 0.50;
   const ax = Math.cos(dir) * hw;
   const az = Math.sin(dir) * hw;
 
-  const p1 = [sx - ax, baseY, sz - az];
-  const p2 = [sx + ax, baseY, sz + az];
-  const p3 = [sx + ax, topY, sz + az];
-  const p4 = [sx - ax, topY, sz - az];
+  const lb = [sx - ax, baseY, sz - az];
+  const rb = [sx + ax, baseY, sz + az];
+  const lt = [sx - ax, topY, sz - az];
+  const rt = [sx + ax, topY, sz + az];
 
-  strokeWorld([p1, p2], C_STRONG(alpha), 1.8);           // 下沿
-  strokeWorld([p4, p3], C_MID(alpha), 1.2);              // 上沿
-  strokeWorld([p1, p4], C_MID(alpha), 1.2);              // 左竖
-  strokeWorld([p2, p3], C_MID(alpha), 1.2);              // 右竖
+  const strong = [[lb, rb], [lt, rt]];          // 上下沿
+  const mid = [[lb, lt], [rb, rt]];             // 两侧
+  const soft = [
+    [[sx - ax * 0.55, 0, sz - az * 0.55], [sx - ax * 0.55, baseY, sz - az * 0.55]],
+    [[sx + ax * 0.55, 0, sz + az * 0.55], [sx + ax * 0.55, baseY, sz + az * 0.55]],
+    [[lb, [sx - ax, baseY + 0.12, sz - az]]]    // 牌面下缘的厚度暗示
+  ];
 
-  // 立杆
-  strokeWorld([[sx, 0, sz], [sx, baseY, sz]], C_SOFT(alpha), 1);
+  // 牌面中间一条横档，让"这是一块牌子"更明确
+  soft.push([[sx - ax, (baseY + topY) / 2, sz - az], [sx + ax, (baseY + topY) / 2, sz + az]]);
+
+  return { strong, mid, soft };
+}
+
+/** 路灯：杆 + 挑臂 + 灯头 */
+function lampModel(x, z, rw, rh) {
+  const cx = x + rw / 2;
+  const cz = z + rh / 2;
+  const H = 3.4;
+
+  const strong = [[[cx, 0, cz], [cx, H, cz]]];
+  const mid = [
+    [[cx, H, cz], [cx + 0.55, H, cz]],
+    [[cx + 0.55, H, cz], [cx + 0.55, H - 0.18, cz]]
+  ];
+  const soft = [
+    [[cx + 0.38, H - 0.18, cz], [cx + 0.72, H - 0.18, cz]],
+    [[cx + 0.72, H - 0.18, cz], [cx + 0.72, H - 0.30, cz]],
+    [[cx + 0.72, H - 0.30, cz], [cx + 0.38, H - 0.30, cz]],
+    [[cx + 0.38, H - 0.30, cz], [cx + 0.38, H - 0.18, cz]]
+  ];
+
+  return { strong, mid, soft };
+}
+
+/** 垃圾桶：圆柱 */
+function binModel(x, z, rw, rh) {
+  const cx = x + rw / 2;
+  const cz = z + rh / 2;
+  const r = Math.min(rw, rh) * 0.42;
+  const H = 0.85;
+
+  const strong = circleY(cx, H, cz, r).concat(circleY(cx, 0.06, cz, r));
+  const mid = [];
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * Math.PI * 2;
+    mid.push([[cx + Math.cos(a) * r, 0.06, cz + Math.sin(a) * r],
+              [cx + Math.cos(a) * r, H, cz + Math.sin(a) * r]]);
+  }
+
+  return { strong, mid, soft: [] };
+}
+
+/** 花坛：矮箱 + 边沿 + 几根草叶 */
+function planterModel(x, z, rw, rh) {
+  const H = 0.45;
+  const inset = 0.1;
+
+  const outer = [
+    [x, z], [x + rw, z], [x + rw, z + rh], [x, z + rh]
+  ];
+  const inner = [
+    [x + inset, z + inset], [x + rw - inset, z + inset],
+    [x + rw - inset, z + rh - inset], [x + inset, z + rh - inset]
+  ];
+
+  const loop = (pts, y) => {
+    const segs = [];
+    for (let i = 0; i < pts.length; i++) {
+      const a = pts[i];
+      const b = pts[(i + 1) % pts.length];
+      segs.push([[a[0], y, a[1]], [b[0], y, b[1]]]);
+    }
+    return segs;
+  };
+
+  const strong = loop(outer, H);
+  const mid = loop(inner, H).concat(loop(outer, 0));
+  const soft = [];
+
+  // 四角竖棱
+  for (const [px, pz] of outer) {
+    soft.push([[px, 0, pz], [px, H, pz]]);
+  }
+
+  // 草叶：几根短斜线
+  const cx = x + rw / 2;
+  const cz = z + rh / 2;
+  for (let i = 0; i < 5; i++) {
+    const a = (i / 5) * Math.PI * 2;
+    const bx = cx + Math.cos(a) * rw * 0.28;
+    const bz = cz + Math.sin(a) * rh * 0.28;
+    soft.push([[bx, H, bz], [bx + Math.cos(a) * 0.12, H + 0.35, bz + Math.sin(a) * 0.12]]);
+  }
+
+  return { strong, mid, soft };
+}
+
+/** 教学楼外墙：一整面墙的线框 */
+function wallModel(x, z, rw, rh) {
+  const H = 2.8;
+  const corners = [[x, z], [x + rw, z], [x + rw, z + rh], [x, z + rh]];
+
+  const strong = [];
+  const mid = [];
+  const soft = [];
+
+  // 地面线与檐口线
+  for (let i = 0; i < 4; i++) {
+    const a = corners[i];
+    const b = corners[(i + 1) % 4];
+    strong.push([[a[0], 0, a[1]], [b[0], 0, b[1]]]);
+    mid.push([[a[0], H, a[1]], [b[0], H, b[1]]]);
+    soft.push([[a[0], 0, a[1]], [a[0], H, a[1]]]);
+  }
+
+  // 门洞：中间挖一个矩形
+  const dx0 = x + rw * 0.25;
+  const dx1 = x + rw * 0.75;
+  const dz = z + rh;         // 朝向玩家的一侧
+  const doorH = 2.1;
+  mid.push([[dx0, 0, dz], [dx0, doorH, dz]]);
+  mid.push([[dx1, 0, dz], [dx1, doorH, dz]]);
+  mid.push([[dx0, doorH, dz], [dx1, doorH, dz]]);
+
+  return { strong, mid, soft };
+}
+
+/** 兜底：盒子（未知物体） */
+function boxModel(rect, baseY, topY) {
+  const [x, z, rw, rh] = rect;
+  const corners = [[x, z], [x + rw, z], [x + rw, z + rh], [x, z + rh]];
+
+  const strong = [];
+  const mid = [];
+  const soft = [];
+
+  for (let i = 0; i < 4; i++) {
+    const a = corners[i];
+    const b = corners[(i + 1) % 4];
+    strong.push([[a[0], baseY, a[1]], [b[0], baseY, b[1]]]);
+    mid.push([[a[0], topY, a[1]], [b[0], topY, b[1]]]);
+    soft.push([[a[0], baseY, a[1]], [a[0], topY, a[1]]]);
+  }
+
+  return { strong, mid, soft };
 }
 
 export default { init };
