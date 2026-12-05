@@ -34,6 +34,10 @@ export const CONFIG = Object.freeze({
   CANE_REVERB_FAR: 0.90,        // 8 米处的混响拖尾
   CANE_RANGE: 8.0,              // 最大探测距离
   CANE_HALF_ANGLE: 45,          // 前向锥形半角（度）
+  CANE_COOLDOWN_MS: 300,        // 两次敲击的最小间隔。
+                                // 按住空格时浏览器以 ~30Hz 重复派发 keydown，
+                                // 不加冷却等于每秒敲 30 下：声音叠成一团，
+                                // 视觉上的波每 30ms 被打断重来，看起来像"卡住"。
 
   STEP_INTERVAL_BASE: 0.62,     // 慢速时的步间隔（秒）
   STEP_INTERVAL_MIN: 0.34,      // 最快时的步间隔
@@ -67,6 +71,9 @@ const footsteps = { surface: SURFACES.CONCRETE, speed: 0, timer: 0 };
 
 /** 最近一次探测结果（调试用） */
 let lastProbe = null;
+
+/** 上一次敲杖的时刻，用于防连发 */
+let lastCaneAt = 0;
 
 /** 几何探测函数，由 main.js 注入（避免音频模块依赖世界模块） */
 let probeFn = null;
@@ -441,6 +448,12 @@ function playFootstep() {
 export function caneProbe(from) {
   if (!ensureReady()) return null;
   if (!from) return null;
+
+  // 防连发：按住空格时 keydown 会以 ~30Hz 重复触发，
+  // 没有这一层，敲击声叠成一团，视觉上的波也永远刚起步就被打断。
+  const nowMs = performance.now();
+  if (nowMs - lastCaneAt < CONFIG.CANE_COOLDOWN_MS) return lastProbe;
+  lastCaneAt = nowMs;
 
   const raw = typeof probeFn === 'function'
     ? probeFn(from, CONFIG.CANE_HALF_ANGLE, CONFIG.CANE_RANGE)
