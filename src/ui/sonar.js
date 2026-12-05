@@ -23,14 +23,14 @@ const BUILD = 'sonar-v8 WebGL';
 const CAM_HEIGHT = 1.6;
 const FOV_DEG = 62;
 
-const CANE_RANGE = 8;
+const CANE_RANGE = 5.5;
 const RING_MS = 950;
 const WAVE_ALPHA = 0.13;
 
 const OUTLINE_ALPHA = 0.95;
 const OUTLINE_LIFE = 1000;
 
-const GROUND_TACTILE_R = 4.2;
+const GROUND_TACTILE_R = 3.0;
 
 const HEIGHT_SCALE = 0.35;
 const MERIDIAN_ANGLES = [0, Math.PI / 5, -Math.PI / 5];
@@ -343,17 +343,19 @@ function drawGroundReveal(now) {
   const t = (now - wave.t0) / RING_MS;
   if (t < 0 || t > 1) return;
 
-  const mesh = webgl.tactileMeshFor(s);
-  if (!mesh) return;
+  const parts = webgl.tactileMeshFor(s);
+  if (!parts || parts.length === 0) return;
 
   const fade = 1 - t;
-  const alpha = 0.55 * fade;
+  const alpha = 0.62 * fade;
   if (alpha <= 0.01) return;
 
   const ease = 1 - Math.pow(1 - t, 2.4);
   const radius = Math.min(CANE_RANGE * ease, GROUND_TACTILE_R);
 
-  webgl.drawMesh(mesh, [0.55, 0.48, 0.34], 0.2, alpha, radius);
+  for (const part of parts) {
+    webgl.drawMesh(part.mesh, part.color, part.glow, alpha, radius);
+  }
 }
 
 /* ------------------------- 目标 ------------------------- */
