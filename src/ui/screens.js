@@ -269,6 +269,12 @@ function buildUi() {
     earMsg: byId('t6-ear-msg'),
     startBtn: byId('t6-start-btn'),
 
+    // 起始页分步
+    stepPanels: Array.from(root.querySelectorAll('.t6-step')),
+    stepPrev: byId('t6-step-prev'),
+    stepNext: byId('t6-step-next'),
+    stepLabel: byId('t6-step-label'),
+
     // 校准页
     calProgress: byId('t6-cal-progress'),
     calTime: byId('t6-cal-time'),
@@ -299,6 +305,28 @@ function buildUi() {
  * 事件接线
  * ---------------------------------------------------------- */
 
+/**
+ * 起始页分步：一页一屏，不用滚动。
+ * 最后一步才出现「开始」按钮 —— 说明看完才能进。
+ */
+function setStartStep(n) {
+  const panels = S.els.stepPanels || [];
+  if (panels.length === 0) return;
+
+  const idx = Math.max(0, Math.min(panels.length - 1, Math.round(n)));
+  S.step = idx;
+
+  panels.forEach((p, i) => { p.hidden = i !== idx; });
+
+  const last = idx === panels.length - 1;
+  S.els.stepPrev.disabled = idx === 0;
+  S.els.stepNext.hidden = last;
+  S.els.startBtn.hidden = !last;
+  S.els.stepLabel.textContent = `第 ${idx + 1} / ${panels.length} 步`;
+
+  announce(`第 ${idx + 1} 步，共 ${panels.length} 步`);
+}
+
 function wireEvents() {
   const E = S.els;
 
@@ -316,6 +344,9 @@ function wireEvents() {
     }
     show('calibrate');
   });
+
+  E.stepPrev.addEventListener('click', () => setStartStep((S.step || 0) - 1));
+  E.stepNext.addEventListener('click', () => setStartStep((S.step || 0) + 1));
 
   /* —— 校准页 —— */
   E.calPlay.addEventListener('click', () => playCalStep());
@@ -496,6 +527,9 @@ function enterStart(previous) {
 
   if (S.els.earMsg) S.els.earMsg.textContent = '';
   if (S.els.earAnswer) S.els.earAnswer.hidden = true;
+
+  // 回到开始页总是从第一步开始，避免上次翻到最后一步
+  setStartStep(0);
 
   // 从结算页回来时说明一下"进度不会保留"，否则玩家会以为点错了
   if (previous === 'result') {
@@ -1148,35 +1182,45 @@ function announceProbe(p) {
 const TEMPLATE = `
 <section class="t6-screen" data-screen="start" aria-labelledby="t6-title-start">
   <h1 id="t6-title-start" tabindex="-1">盲盒校园：暗夜探险</h1>
-  <p class="t6-lead">屏幕一直是黑的。这不是故障 —— 你只有耳朵，和一张嘴。</p>
 
-  <h2>怎么玩</h2>
-  <ul class="t6-list">
-    <li>戴上耳机。外放听不出方向，这一局等于白玩。</li>
-    <li>走路：<kbd>W</kbd> 前进，<kbd>S</kbd> 后退，<kbd>A</kbd> 左转，<kbd>D</kbd> 右转。按住不放是连续走。</li>
-    <li>敲杖：<kbd>空格</kbd>。回声里带着距离 —— 越远，回得越晚、拖得越长。</li>
-    <li>显像：<kbd>F</kbd> 是「带显像的敲杖」，能看见周围 8 米的实体；<kbd>空格</kbd> 只有声音。两者声音完全一样。</li>
-    <li>说话：按住 <kbd>T</kbd>，说「往前走」「向左走」「帮我读一下前方告示牌」。听不清它会追问，不确定它会说不懂。</li>
-    <li>听不准方向就<strong>原地转身再听</strong>。人耳分不出正前与正后（我们实测过），转身是唯一可靠的消歧办法。</li>
-  </ul>
+  <div class="t6-step" data-step="0">
+    <p class="t6-lead">屏幕一直是黑的。这不是故障 —— 你只有耳朵，和一张嘴。</p>
+    <h2>开始之前</h2>
+    <ul class="t6-list">
+      <li>戴上耳机。外放听不出方向，这一局等于白玩。</li>
+      <li>屏幕不会亮，别盯着看 —— 抬头，用耳朵。</li>
+      <li>整局大约一分钟：从宿舍门口走到教学楼。</li>
+    </ul>
+  </div>
 
-  <section class="t6-card" aria-labelledby="t6-title-attn">
-    <h2 id="t6-title-attn">注意力：每局 6 次</h2>
-    <p><kbd>F</kbd> 每用一次，扣 1 点注意力；6 次用完，就只剩耳朵走完剩下的路。</p>
+  <div class="t6-step" data-step="1" hidden>
+    <h2>走路 · 敲杖 · 说话</h2>
+    <ul class="t6-list">
+      <li>走路：<kbd>W</kbd> 前进，<kbd>S</kbd> 后退，<kbd>A</kbd> 左转，<kbd>D</kbd> 右转。按住不放是连续走。</li>
+      <li>敲杖：<kbd>空格</kbd>。回声里带着距离 —— 越远，回得越晚、拖得越长。</li>
+      <li>说话：按住 <kbd>T</kbd>，说「往前走」「向左走」「帮我读一下前方告示牌」。</li>
+      <li>听不准方向就<strong>原地转身再听</strong>。人耳分不出正前与正后（我们实测过），转身是唯一可靠的消歧办法。</li>
+    </ul>
+  </div>
+
+  <div class="t6-step" data-step="2" hidden>
+    <h2>显像：每局 6 次</h2>
+    <p><kbd>空格</kbd> 只有声音；<kbd>F</kbd> 是「带显像的敲杖」，能看见周围 8 米的实体。两者声音完全一样。</p>
+    <p><kbd>F</kbd> 每用一次扣 1 点注意力。6 次用完，就只剩耳朵走完剩下的路。</p>
     <p>为什么不给无限次：全黑太难，常开又太简单。做成有限次数之后，
-      <strong>「这一杖值不值得看」变成了你自己的判断</strong> —— 而不是系统替你调难度。</p>
+      <strong>「这一杖值不值得看」变成了你自己的判断</strong>。</p>
     <p class="t6-note">调试用：<kbd>F9</kbd> 或屏幕左下角连点两下，可以打开无限注意力。</p>
-  </section>
+  </div>
 
-  <section class="t6-card" aria-labelledby="t6-title-car">
-    <h2 id="t6-title-car">当心车</h2>
+  <div class="t6-step" data-step="3" hidden>
+    <h2>当心车</h2>
     <p>右手边是马路，车流声一直在。偶尔会有一辆车真的开过去：
       <strong>它会从正前方一路移到你的右后方</strong>，靠近时还会按喇叭。</p>
-    <p>如果你正走在马路上，会被撞到 —— 人被推回人行道，这一下不会结束游戏，但很难听。</p>
-  </section>
+    <p>如果你正走在马路上，会被撞到 —— 人被推回人行道，不会结束游戏，但很难听。</p>
+  </div>
 
-  <section class="t6-card" aria-labelledby="t6-title-ear">
-    <h2 id="t6-title-ear">耳机检查</h2>
+  <div class="t6-step" data-step="4" hidden>
+    <h2>耳机检查</h2>
     <p>先确认两只耳朵都有声音：点「左耳」会从左边传来一声，点「右耳」会从右边传来一声。</p>
     <div class="t6-row">
       <button type="button" id="t6-ear-left">左耳</button>
@@ -1189,10 +1233,16 @@ const TEMPLATE = `
       <button type="button" data-answer="none">都没听到</button>
     </div>
     <p class="t6-note" id="t6-ear-msg"></p>
-  </section>
+  </div>
+
+  <div class="t6-row t6-stepnav">
+    <button type="button" id="t6-step-prev">上一步</button>
+    <span class="t6-progress" id="t6-step-label">第 1 / 5 步</span>
+    <button type="button" id="t6-step-next" class="t6-primary">下一步</button>
+  </div>
 
   <div class="t6-row t6-actions">
-    <button type="button" id="t6-start-btn" class="t6-primary">开始（会打开声音）</button>
+    <button type="button" id="t6-start-btn" class="t6-primary" hidden>开始（会打开声音）</button>
   </div>
 </section>
 
