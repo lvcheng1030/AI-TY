@@ -202,6 +202,43 @@ class Builder {
     }
   }
 
+  /** 水平圆环（桶口、底座这类绕 y 轴的圈） */
+  torusY(cx, cy, cz, R, r, major = 16, minor = 4) {
+    const p = (i, j) => {
+      const a = (i / major) * Math.PI * 2;
+      const b = (j / minor) * Math.PI * 2;
+      const rr = R + Math.cos(b) * r;
+      return [cx + Math.cos(a) * rr, cy + Math.sin(b) * r, cz + Math.sin(a) * rr];
+    };
+
+    for (let i = 0; i < major; i++) {
+      for (let j = 0; j < minor; j++) {
+        this.quad(p(i, j), p(i + 1, j), p(i + 1, j + 1), p(i, j + 1));
+      }
+    }
+  }
+
+  /** 水平圆面（封口） */
+  disk(cx, cy, cz, r, segs = 16) {
+    const c = [cx, cy, cz];
+    for (let i = 0; i < segs; i++) {
+      const a = (i / segs) * Math.PI * 2;
+      const b = ((i + 1) / segs) * Math.PI * 2;
+      this.tri(
+        c,
+        [cx + Math.cos(a) * r, cy, cz + Math.sin(a) * r],
+        [cx + Math.cos(b) * r, cy, cz + Math.sin(b) * r]
+      );
+    }
+  }
+
+  /** 带上下底的圆柱 */
+  cylinder(cx, cy, cz, r, h, segs = 16) {
+    this.tube([cx, cy, cz], [cx, cy + h, cz], r, r, segs);
+    this.disk(cx, cy + h, cz, r, segs);
+    this.disk(cx, cy, cz, r, segs);
+  }
+
   build() {
     return {
       pos: new Float32Array(this.pos),
@@ -498,16 +535,25 @@ function buildBin(rect) {
   const cx = x + rw / 2;
   const cz = z + rh / 2;
   const r = Math.min(rw, rh) * 0.42;
+  const H = 0.84;
 
+  // 桶身：带上下底的圆柱。之前是开口管，从上方能看见内壁
   const body = P.begin(C.metal);
-  body.tube([cx, 0.04, cz], [cx, 0.86, cz], r, r, 14);
+  body.cylinder(cx, 0.05, cz, r, H - 0.05, 16);
 
+  // 上下两道桶箍：水平圆环。
+  // 之前误用了 torusZ（绕 x 轴），在桶口上是个竖着的圈，看着像穿了个环。
   const rim = P.begin(C.frame);
-  rim.torusZ(cx, 0.86, cz, r, 0.022, 14, 4);
-  rim.torusZ(cx, 0.05, cz, r, 0.022, 14, 4);
+  rim.torusY(cx, H, cz, r, 0.022, 16, 4);
+  rim.torusY(cx, 0.08, cz, r, 0.022, 16, 4);
 
+  // 盖子：略大一圈的圆台 + 顶面，形状跟着桶走（原来是方盒子盖圆桶）
   const lid = P.begin(C.dark);
-  lid.box(cx, 0.88, cz, r * 1.1, 0.03, r * 1.1);
+  lid.tube([cx, H, cz], [cx, H + 0.06, cz], r * 1.04, r * 0.92, 16);
+  lid.disk(cx, H + 0.06, cz, r * 0.92, 16);
+
+  // 盖上的小把手
+  lid.box(cx, H + 0.10, cz, 0.10, 0.03, 0.03);
 
   return P.finish();
 }

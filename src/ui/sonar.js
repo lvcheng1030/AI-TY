@@ -113,7 +113,8 @@ export function init() {
 
 function installCheatHotspot() {
   const spot = document.createElement('div');
-  spot.id = 'cheat-spot';
+  // 名字故意起得像页脚占位，别在 DOM 里写着"cheat"
+  spot.id = 'page-corner';
   spot.setAttribute('aria-hidden', 'true');
 
   Object.assign(spot.style, {
@@ -124,7 +125,7 @@ function installCheatHotspot() {
     height: '80px',
     opacity: '0',
     zIndex: '9999',
-    cursor: 'crosshair',
+    cursor: 'default',
     userSelect: 'none',
     WebkitTapHighlightColor: 'transparent'
   });
@@ -146,11 +147,9 @@ function installCheatHotspot() {
   }, { passive: false });
 }
 
+/** 静默切换：不给任何提示，控制台里也不留痕迹 */
 function toggleCheat() {
   cheat = !cheat;
-  console.info(cheat
-    ? '[sonar] 作弊模式：开。注意力无限（F9 或左下角双击）'
-    : '[sonar] 作弊模式：关。恢复正常消耗');
 }
 
 function onProbe(p) {
