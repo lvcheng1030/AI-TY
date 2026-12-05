@@ -141,11 +141,12 @@ function installCheatHotspot() {
     position: 'fixed',
     left: '0',
     bottom: '0',
-    width: '44px',
-    height: '44px',
+    width: '80px',
+    height: '80px',
     opacity: '0',
     zIndex: '9999',
-    cursor: 'default',
+    // 只有鼠标真的移进来才会变成十字准星 —— 界面上其余时候完全看不出来
+    cursor: 'crosshair',
     userSelect: 'none',
     WebkitTapHighlightColor: 'transparent'
   });
@@ -156,21 +157,29 @@ function installCheatHotspot() {
   spot.addEventListener('pointerdown', () => {
     // 故意不 stopPropagation：这一下也要能当用户手势去解锁音频
     const now = performance.now();
-    taps = taps.filter((t) => now - t < 1200);
+    taps = taps.filter((t) => now - t < 1500);
     taps.push(now);
 
-    if (taps.length >= 3) {
+    if (taps.length >= 2) {
       taps = [];
       toggleCheat();
     }
   });
+
+  // 键盘通道：F9 直接切换。
+  // 热区藏在角落不好瞄，F9 是给"知道有这回事的人"用的备用开关。
+  window.addEventListener('keydown', (e) => {
+    if (e.code !== 'F9') return;
+    e.preventDefault();
+    toggleCheat();
+  }, { passive: false });
 }
 
 function toggleCheat() {
   cheat = !cheat;
   console.info(
     cheat
-      ? '[sonar] 作弊模式：开。注意力无限（左下角连点三下）'
+      ? '[sonar] 作弊模式：开。注意力无限（F9 或左下角双击）'
       : '[sonar] 作弊模式：关。恢复正常消耗'
   );
 }
