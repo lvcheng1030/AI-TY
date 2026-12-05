@@ -73,6 +73,9 @@ let lastAt = 0;
 
 let attention = ATTENTION_MAX;
 
+/** 作弊模式：注意力无限。只为调试，正常玩法里不该出现 */
+let cheat = false;
+
 const player = { x: 0, z: 0, heading: 0 };
 
 /* ------------------------- 初始化 ------------------------- */
@@ -113,6 +116,63 @@ export function init() {
   });
 
   console.info(`[sonar] 已启用：${BUILD}（空格=只出声，F=显像 -1，每局 ${ATTENTION_MAX} 次）`);
+
+  installCheatHotspot();
+}
+
+/**
+ * 隐藏的作弊开关。
+ *
+ * 位置：屏幕左下角一个 44×44 的透明区域——看不见、没边框、光标也不变。
+ * 触发：1.2 秒内连点 3 次；再连点 3 次关闭。
+ *
+ * 为什么用"透明热区 + 连点"而不是按钮：
+ * 它在界面上完全不存在，误触概率接近零，也不影响任何布局；
+ * 但知道位置的人一秒钟就能开。
+ *
+ * 开挂内容：注意力不再消耗。碰撞、声音、任务判定全部照常。
+ */
+function installCheatHotspot() {
+  const spot = document.createElement('div');
+  spot.id = 'cheat-spot';
+  spot.setAttribute('aria-hidden', 'true');
+
+  Object.assign(spot.style, {
+    position: 'fixed',
+    left: '0',
+    bottom: '0',
+    width: '44px',
+    height: '44px',
+    opacity: '0',
+    zIndex: '9999',
+    cursor: 'default',
+    userSelect: 'none',
+    WebkitTapHighlightColor: 'transparent'
+  });
+
+  document.body.appendChild(spot);
+
+  let taps = [];
+  spot.addEventListener('pointerdown', () => {
+    // 故意不 stopPropagation：这一下也要能当用户手势去解锁音频
+    const now = performance.now();
+    taps = taps.filter((t) => now - t < 1200);
+    taps.push(now);
+
+    if (taps.length >= 3) {
+      taps = [];
+      toggleCheat();
+    }
+  });
+}
+
+function toggleCheat() {
+  cheat = !cheat;
+  console.info(
+    cheat
+      ? '[sonar] 作弊模式：开。注意力无限（左下角连点三下）'
+      : '[sonar] 作弊模式：关。恢复正常消耗'
+  );
 }
 
 /** 只有"要显像"的那一杖才画，而且扣点数 */
@@ -120,12 +180,12 @@ function onProbe(p) {
   probe = p || null;
   if (!probe || !probe.visual) return;
 
-  if (attention <= 0) {
+  if (!cheat && attention <= 0) {
     console.info('[sonar] 注意力已用尽，这一杖只有声音');
     return;
   }
 
-  if (!DEBUG) {
+  if (!DEBUG && !cheat) {
     attention -= 1;
     console.info(`[sonar] 显像 -1，剩余 ${attention}/${ATTENTION_MAX}`);
   }
