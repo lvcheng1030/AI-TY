@@ -273,7 +273,7 @@ function buildUi() {
     stepPanels: Array.from(root.querySelectorAll('.t6-step')),
     stepPrev: byId('t6-step-prev'),
     stepNext: byId('t6-step-next'),
-    stepLabel: byId('t6-step-label'),
+    stepDots: byId('t6-step-dots'),
 
     // 校准页
     calProgress: byId('t6-cal-progress'),
@@ -322,9 +322,33 @@ function setStartStep(n) {
   S.els.stepPrev.disabled = idx === 0;
   S.els.stepNext.hidden = last;
   S.els.startBtn.hidden = !last;
-  S.els.stepLabel.textContent = `第 ${idx + 1} / ${panels.length} 步`;
 
-  announce(`第 ${idx + 1} 步，共 ${panels.length} 步`);
+  renderStepDots(panels.length, idx);
+
+  // 只读当前这页的标题，不念"第几步"
+  const heading = panels[idx].querySelector('h2');
+  if (heading) announce(heading.textContent);
+}
+
+/** 用一排小圆点表示进度，不写"第 N 步" */
+function renderStepDots(count, active) {
+  const box = S.els.stepDots;
+  if (!box) return;
+
+  if (box.children.length !== count) {
+    box.innerHTML = '';
+    for (let i = 0; i < count; i++) {
+      const dot = document.createElement('i');
+      dot.style.cssText = 'display:inline-block;width:6px;height:6px;border-radius:50%;margin:0 3px;vertical-align:middle;';
+      box.appendChild(dot);
+    }
+  }
+
+  for (let i = 0; i < count; i++) {
+    box.children[i].style.background = i === active
+      ? 'rgba(120, 200, 255, 0.95)'
+      : 'rgba(255, 255, 255, 0.20)';
+  }
 }
 
 function wireEvents() {
@@ -1209,7 +1233,6 @@ const TEMPLATE = `
     <p><kbd>F</kbd> 每用一次扣 1 点注意力。6 次用完，就只剩耳朵走完剩下的路。</p>
     <p>为什么不给无限次：全黑太难，常开又太简单。做成有限次数之后，
       <strong>「这一杖值不值得看」变成了你自己的判断</strong>。</p>
-    <p class="t6-note">调试用：<kbd>F9</kbd> 或屏幕左下角连点两下，可以打开无限注意力。</p>
   </div>
 
   <div class="t6-step" data-step="3" hidden>
@@ -1237,7 +1260,7 @@ const TEMPLATE = `
 
   <div class="t6-row t6-stepnav">
     <button type="button" id="t6-step-prev">上一步</button>
-    <span class="t6-progress" id="t6-step-label">第 1 / 5 步</span>
+    <span class="t6-dots" id="t6-step-dots" aria-hidden="true"></span>
     <button type="button" id="t6-step-next" class="t6-primary">下一步</button>
   </div>
 
