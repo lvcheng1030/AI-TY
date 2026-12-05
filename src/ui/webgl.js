@@ -239,6 +239,35 @@ class Builder {
     this.disk(cx, cy, cz, r, segs);
   }
 
+  /** 沿任意水平方向的长条：盲道砖的底板与凸棱都用它 */
+  beam(cx, cy, cz, ux, uz, len, width, height) {
+    const px = -uz;
+    const pz = ux;
+    const hl = len / 2;
+    const hw = width / 2;
+
+    const c = (su, sp, y) => [
+      cx + ux * su * hl + px * sp * hw,
+      y,
+      cz + uz * su * hl + pz * sp * hw
+    ];
+
+    const y0 = cy;
+    const y1 = cy + height;
+
+    const v = [
+      c(-1, -1, y0), c(1, -1, y0), c(1, 1, y0), c(-1, 1, y0),
+      c(-1, -1, y1), c(1, -1, y1), c(1, 1, y1), c(-1, 1, y1)
+    ];
+
+    this.quad(v[0], v[1], v[2], v[3]);
+    this.quad(v[4], v[5], v[6], v[7]);
+    this.quad(v[0], v[1], v[5], v[4]);
+    this.quad(v[1], v[2], v[6], v[5]);
+    this.quad(v[2], v[3], v[7], v[6]);
+    this.quad(v[3], v[0], v[4], v[7]);
+  }
+
   build() {
     return {
       pos: new Float32Array(this.pos),
@@ -616,8 +645,27 @@ function buildFallback(rect, baseY, topY) {
 
 /* ------------------------- 盲道 ------------------------- */
 
+/**
+ * 导盲砖。
+ *
+ * 按真实的铺法做：
+ *   · 每块砖 30×30 cm，砖与砖之间留 8 mm 缝（缝里露出下面的路面，形成分格）
+ *   · 行进方向铺 4 条纵向凸棱（约 55 mm 宽、8 mm 高），棱两端也留缝
+ *   · 折角处换成"圆点提示砖"：3×3 的圆点，提示"这里要转"
+ *
+ * 分成底板 / 凸棱 / 圆点三个部件，各自有颜色 —— 底板暗一点，
+ * 凸棱和圆点被摸得发亮，所以更亮。
+ */
+const TILE_LEN = 0.30;
+const BAR_W = 0.055;
+const BAR_H = 0.008;
+const BASE_H = 0.012;
+const GROUT = 0.008;
+
 function buildTactile(scene) {
-  const b = new Builder();
+  const base = new Builder();
+  const bars = new Builder();
+  const dots = new Builder();
 
   for (const path of scene.tactilePaths || []) {
     const pts = path.points || [];
@@ -639,32 +687,46 @@ function buildTactile(scene) {
       const px = -uz;
       const pz = ux;
 
-      const segs = Math.max(1, Math.round(len));
-      for (let k = 0; k < segs; k++) {
-        const t0 = k / segs;
-        const t1 = (k + 1) / segs;
-        const cx = a.x + dx * (t0 + t1) / 2;
-        const cz = a.z + dz * (t0 + t1) / 2;
-        const sl = len / segs;
+      const tiles = Math.max(1, Math.round(len / TILE_LEN));
+      const step = len / tiles;
 
-        const c1 = [cx - ux * sl / 2 + px * halfW, 0.012, cz - uz * sl / 2 + pz * halfW];
-        const c2 = [cx + ux * sl / 2 + px * halfW, 0.012, cz + uz * sl / 2 + pz * halfW];
-        const c3 = [cx + ux * sl / 2 - px * halfW, 0.012, cz + uz * sl / 2 - pz * halfW];
-        const c4 = [cx - ux * sl / 2 - px * halfW, 0.012, cz - uz * sl / 2 - pz * halfW];
-        b.quad(c1, c2, c3, c4);
+      for (let k = 0; k < tiles; k++) {
+        const t = (k + 0.5) / tiles;
+        const cx = a.x + dx * t;
+        const cz = a.z + dz * t;
+
+        // 底板：四周各缩进一点，缝就出来了
+        base.beam(cx, 0.004, cz, ux, uz, step - GROUT, width - GROUT, BASE_H);
+
+        // 4 条纵向凸棱
+        for (let r = 0; r < 4; r++) {
+          const off = -halfW + (r + 0.5) * width / 4;
+          bars.beam(
+            cx + px * off, 0.004 + BASE_H, cz + pz * off,
+            ux, uz, step - 0.03, BAR_W, BAR_H
+          );
+        }
       }
 
-      // 四条纵向凸棱
-      for (let r = 0; r < 4; r++) {
-        const off = -halfW + (r + 0.5) * width / 4;
-        const cx = a.x + dx / 2 + px * off;
-        const cz = a.z + dz / 2 + pz * off;
-        b.box(cx, 0.018, cz, Math.abs(ux) * len + 0.055, 0.012, Math.abs(uz) * len + 0.055);
+      // 折角：铺一块圆点提示砖
+      if (i < pts.length - 2) {
+        for (let gx = -1; gx <= 1; gx++) {
+          for (let gz = -1; gz <= 1; gz++) {
+            const dxp = bb.x + gx * 0.085;
+            const dzp = bb.z + gz * 0.085;
+            dots.tube([dxp, 0.016, dzp], [dxp, 0.024, dzp], 0.026, 0.023, 8);
+            dots.disk(dxp, 0.024, dzp, 0.023, 8);
+          }
+        }
       }
     }
   }
 
-  return b.build();
+  return [
+    { mesh: base.build(), color: [0.46, 0.40, 0.26], glow: 0.0 },
+    { mesh: bars.build(), color: [0.66, 0.56, 0.34], glow: 0.10 },
+    { mesh: dots.build(), color: [0.70, 0.58, 0.36], glow: 0.14 }
+  ];
 }
 
 export function tactileMeshFor(scene) {
