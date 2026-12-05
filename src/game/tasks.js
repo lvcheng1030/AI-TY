@@ -192,6 +192,15 @@ function onIntent(intent) {
   const sign = scene.nearestSign(lastPos, READ_RADIUS);
   if (!sign) return;
 
+  // 玩家说「帮我读一下牌子」，要的是**牌子上的内容**，不是「你读完了」。
+  // 所以这里念 sign.line（L_SIGN_xx），而不是任务的完成台词。
+  //
+  // 放在任务循环之前，是因为两者互不依赖：任务只能完成一次，
+  // 但同一块牌子可以被反复问、反复念。
+  // 用 2（紧急）是为了打断正在播的旁白——这是玩家刚问的问题，
+  // 不能让上一句环境描述把它盖掉。
+  if (sign.line) emit(EVENTS.SPEAK, { lineId: sign.line, priority: 2 });
+
   for (const task of taskList) {
     if (doneIds.has(task.id) || task.type !== 'read') continue;
     const world = { readSignId: sign.id, onTactile: scene.onTactile(lastPos) };

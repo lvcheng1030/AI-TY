@@ -25,7 +25,7 @@
   ],
   "tasks": [
     { "id": "bypass_bikes", "type": "avoid", "obstacleId": "bikes", "line": "L_TASK_AVOID" },
-    { "id": "read_bikes_sign", "type": "read", "signId": "sign_bikes", "line": "L_TASK_SIGN" },
+    { "id": "read_bikes_sign", "type": "read", "signId": "sign_bikes" },
     { "id": "reach_teach", "type": "reach", "target": [-15, -23], "radius": 4, "line": "L_TASK_01" }
   ]
 }
