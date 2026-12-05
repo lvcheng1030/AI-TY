@@ -30,6 +30,7 @@ import * as voice from './speech/voice.js';
 // —— T6 界面与无障碍 ——
 import * as screens from './ui/screens.js';
 import * as a11y from './ui/a11y.js';
+import * as minimap from './ui/minimap.js';
 // —— T7 任务与单局 ——
 import * as tasks from './game/tasks.js';
 import * as session from './game/session.js';
@@ -47,6 +48,9 @@ function boot() {
   // 1) 界面与无障碍先行：后面所有模块都可能要播报或切换屏幕
   screens.init();
   a11y.init();
+
+  // 1.5) 敲杖小地图：视觉辅助层，默认隐藏，敲杖时才短暂出现
+  minimap.init();
 
   // 2) 单局与任务状态
   session.init();
@@ -106,8 +110,9 @@ function boot() {
         任务数: s?.tasks.length
       });
 
-      // 环境声：此时音频可能还没解锁，playAmbience 会在解锁后补建
-      pendingAmbience = s?.emitters || [];
+      // 环境声：此时音频可能还没解锁，交给 startAmbienceWhenPossible() 决定时机
+      ambienceEmitters = s?.emitters || [];
+      startAmbienceWhenPossible();
     } else {
       console.info('[main] 尚无场景数据（content/scene1.json），' +
                    '移动与音频模块不会启动。这是 T3 尚未交付时的正常状态。');
@@ -117,8 +122,31 @@ function boot() {
   });
 }
 
-/** 待建立的环境声源（等音频解锁后补建） */
-let pendingAmbience = [];
+/**
+ * 环境声的启动条件有两个：音频已解锁、场景已载入。两者谁先完成都可能，
+ * 所以统一走这个函数，谁后到谁触发。
+ *
+ * 以前只在解锁回调里建一次：如果那一刻场景还没载入完，pendingAmbience 是空数组，
+ * 环境声永远不会有 —— 玩家听到的是"没有车流"，而车流是这个场景唯一的方向参照。
+ */
+let ambienceEmitters = [];
+let ambienceStarted = false;
+
+function startAmbienceWhenPossible() {
+  if (ambienceStarted || ambienceEmitters.length === 0) return;
+  if (!audio.isReady()) return;
+
+  ambienceStarted = true;
+  const emitters = ambienceEmitters;
+
+  // 等素材加载完再建。见 engine.whenMaterialsReady()：
+  // 不等的话每个声源都会退化成 220Hz 合成嗡鸣（听起来像"没声音"）。
+  audio.whenMaterialsReady().then(() => {
+    const amb = audio.playAmbience(emitters);
+    console.info(`[main] 已建立环境声源 ${amb.created} 个` +
+                 (amb.missing.length ? `（缺失素材：${amb.missing.join(', ')}）` : ''));
+  });
+}
 
 /**
  * 挂一次性监听，在首次用户交互时解锁音频。
@@ -139,12 +167,7 @@ function armAudioUnlock() {
       voice.attachContext(audio.getContext());
       preloadVoice();
 
-      if (pendingAmbience.length > 0) {
-        const amb = audio.playAmbience(pendingAmbience);
-        console.info(`[main] 已建立环境声源 ${amb.created} 个` +
-                     (amb.missing.length ? `（缺失素材：${amb.missing.join(', ')}）` : ''));
-        pendingAmbience = [];
-      }
+      startAmbienceWhenPossible();
     } else {
       console.warn('[main] 音频解锁失败：', r && r.reason);
     }
