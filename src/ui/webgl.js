@@ -1,15 +1,13 @@
 /**
  * WebGL 显像层
  *
- * 独立的透明画布，叠在黑底页面与 2D 声波层之间。
- * 只负责画"实体"：模型的三角网格、地面导盲砖。
- * 声波与扫描环仍然由 sonar.js 的 2D 画布负责 —— 发光线条用 2D 更可控。
+ * 透明画布，叠在黑底页面与 2D 声波层之间，只画实体模型与导盲砖。
  *
- * 光照模型（与验证页一致）：
- *   漫反射压得很低，靠【边缘光】和【顶面天光】把轮廓读出来，
- *   远处用指数雾融进黑。
+ * 光照（与验证页一致）：漫反射压低，靠边缘光与顶面天光读出体积，
+ * 远处指数雾融进黑，最后做 Reinhard 软压缩。
  *
- * 设计底线：init() 失败时静默返回 false，游戏照常跑（只是没有实体显像）。
+ * 一个模型由若干"部件"组成（车架/轮胎/灯罩…），每个部件有自己的颜色与自发光，
+ * 所以自行车不再是通体一色。
  */
 
 /* ------------------------- 着色器 ------------------------- */
@@ -52,9 +50,7 @@ void main() {
   float diff = max(dot(n, L), 0.0);
 
   vec3 V = normalize(uEye - vW);
-  float fres = 1.0 - max(dot(n, V), 0.0);
-  float rim = pow(fres, 2.2);
-
+  float rim = pow(1.0 - max(dot(n, V), 0.0), 2.2);
   float top = max(n.y, 0.0);
 
   vec3 col = uColor * (0.04 + 0.42 * diff + 0.22 * top);
@@ -63,10 +59,8 @@ void main() {
 
   float fog = 1.0 - exp(-pow(vDist * 0.10, 2.0));
   col = mix(col, vec3(0.004, 0.006, 0.012), clamp(fog, 0.0, 1.0));
-
   col = col / (1.0 + col);
 
-  // 距玩家的衰减：盲道只亮脚边，模型不受影响（uFadeRadius 很大）
   float d = length(vW.xz - uPlayer.xz);
   float fade = 1.0;
   if (uFadeRadius < 100.0) {
@@ -130,15 +124,8 @@ function lookAt(eye, center, up) {
   ]);
 }
 
-function translate(tx, ty, tz) {
-  const m = ident();
-  m[12] = tx; m[13] = ty; m[14] = tz;
-  return m;
-}
-
 /* ------------------------- 几何 ------------------------- */
 
-/** 一次构建里累积三角形 */
 class Builder {
   constructor() {
     this.pos = [];
@@ -224,6 +211,27 @@ class Builder {
   }
 }
 
+/** 把一次建模拆成多个部件，每个部件一种颜色 */
+class Parts {
+  constructor() {
+    this.parts = [];
+  }
+
+  begin(color, glow = 0) {
+    const b = new Builder();
+    this.parts.push({ b, color, glow });
+    return b;
+  }
+
+  finish() {
+    return this.parts.map((p) => ({
+      mesh: p.b.build(),
+      color: p.color,
+      glow: p.glow
+    }));
+  }
+}
+
 /* ------------------------- 状态 ------------------------- */
 
 let canvas = null;
@@ -233,6 +241,7 @@ let loc = null;
 let ok = false;
 
 const vboCache = new Map();
+const modelCache = new Map();
 let tactileMesh = null;
 let tactileSceneId = null;
 
@@ -259,7 +268,6 @@ export function init() {
   gl = canvas.getContext('webgl', {
     alpha: true,
     antialias: true,
-    // 预乘 alpha：片元里输出的就是 col*a，浏览器再按预乘方式合成
     premultipliedAlpha: true,
     depth: true
   });
@@ -300,8 +308,6 @@ export function init() {
   };
 
   gl.enable(gl.BLEND);
-  // 预乘颜色的加色混合：src 已经是 col*a，直接加到目标上。
-  // 若用 (SRC_ALPHA, ONE) 会再乘一次 alpha，亮度被平方，实机会明显偏暗。
   gl.blendFunc(gl.ONE, gl.ONE);
   gl.enable(gl.DEPTH_TEST);
   gl.disable(gl.CULL_FACE);
@@ -333,11 +339,7 @@ function resize() {
   gl.viewport(0, 0, canvas.width, canvas.height);
 }
 
-/* ------------------------- 上传 ------------------------- */
-
-function upload(key, mesh) {
-  if (vboCache.has(key)) return vboCache.get(key);
-
+function upload(mesh) {
   const vbo = gl.createBuffer();
   gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
   gl.bufferData(gl.ARRAY_BUFFER, mesh.pos, gl.STATIC_DRAW);
@@ -346,81 +348,105 @@ function upload(key, mesh) {
   gl.bindBuffer(gl.ARRAY_BUFFER, nbo);
   gl.bufferData(gl.ARRAY_BUFFER, mesh.nrm, gl.STATIC_DRAW);
 
-  const rec = { vbo, nbo, count: mesh.count };
-  vboCache.set(key, rec);
-  return rec;
+  return { vbo, nbo, count: mesh.count };
 }
+
+/* ------------------------- 配色 ------------------------- */
+
+const C = {
+  metal: [0.36, 0.52, 0.70],
+  tire: [0.16, 0.20, 0.26],
+  panel: [0.32, 0.55, 0.75],
+  frame: [0.44, 0.50, 0.58],
+  post: [0.42, 0.46, 0.52],
+  stone: [0.40, 0.47, 0.56],
+  foliage: [0.24, 0.50, 0.36],
+  soil: [0.16, 0.13, 0.11],
+  lamp: [0.58, 0.80, 1.0],
+  brick: [0.55, 0.48, 0.34],
+  concrete: [0.36, 0.40, 0.46],
+  dark: [0.10, 0.12, 0.15]
+};
 
 /* ------------------------- 模型 ------------------------- */
 
+const WHEEL_R = 0.325;
+
 /**
- * 每个模型返回 { mesh, color, glow }
- * 颜色沿用 2D 版的冷色调，只是改由 GL 着色。
+ * 一辆自行车。
+ * 轮胎/车架/坐垫分三个部件，辐条与牙盘用细管，尽量靠几何而不是贴图表达。
  */
-
-const COLORS = {
-  metal: [0.36, 0.52, 0.70],
-  tire: [0.18, 0.22, 0.28],
-  panel: [0.32, 0.55, 0.75],
-  post: [0.42, 0.46, 0.52],
-  stone: [0.40, 0.47, 0.56],
-  foliage: [0.24, 0.48, 0.36],
-  lamp: [0.55, 0.78, 1.0],
-  brick: [0.55, 0.48, 0.34],
-  concrete: [0.36, 0.40, 0.46]
-};
-
-function buildBike(offsetX, cz, yaw) {
-  const b = new Builder();
+function bikeParts(P, cx, cz, yaw) {
   const cos = Math.cos(yaw);
   const sin = Math.sin(yaw);
-  const P = (x, y, z) => [offsetX + x * cos + z * sin, y, cz - x * sin + z * cos];
+  const at = (x, y, z) => [cx + x * cos + z * sin, y, cz - x * sin + z * cos];
 
-  const R = 0.325;
+  const tireB = P.begin(C.tire);
+  const frameB = P.begin(C.metal);
+  const softB = P.begin(C.frame);
+  const saddleB = P.begin(C.dark);
 
   for (const zc of [-0.42, 0.42]) {
-    const c = P(0, R, zc);
-    b.torusZ(c[0], c[1], c[2], R, 0.028, 12, 4);
+    const c = at(0, WHEEL_R, zc);
+    tireB.torusZ(c[0], c[1], c[2], WHEEL_R, 0.026, 14, 5);
+
+    // 辐条：8 根细管
+    const hub = at(0, WHEEL_R, zc);
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      const rim = at(0, WHEEL_R + Math.sin(a) * WHEEL_R * 0.90, zc + Math.cos(a) * WHEEL_R * 0.90);
+      softB.tube(hub, rim, 0.006, 0.004, 4);
+    }
   }
 
-  const rHub = P(0, R, -0.42);
-  const bracket = P(0, 0.30, -0.02);
-  const seatTop = P(0, 0.74, -0.13);
-  const headTop = P(0, 0.80, 0.33);
-  const fHub = P(0, R, 0.42);
+  const rHub = at(0, WHEEL_R, -0.42);
+  const bracket = at(0, 0.30, -0.02);
+  const seatTop = at(0, 0.74, -0.13);
+  const headTop = at(0, 0.80, 0.33);
+  const fHub = at(0, WHEEL_R, 0.42);
 
-  b.tube(rHub, seatTop, 0.014, 0.012, 5);
-  b.tube(rHub, bracket, 0.013, 0.016, 5);
-  b.tube(bracket, seatTop, 0.016, 0.014, 5);
-  b.tube(bracket, headTop, 0.018, 0.015, 5);
-  b.tube(seatTop, headTop, 0.015, 0.014, 5);
-  b.tube(headTop, fHub, 0.016, 0.012, 5);
+  frameB.tube(rHub, seatTop, 0.014, 0.012, 6);
+  frameB.tube(rHub, bracket, 0.013, 0.016, 6);
+  frameB.tube(bracket, seatTop, 0.016, 0.014, 6);
+  frameB.tube(bracket, headTop, 0.018, 0.015, 6);
+  frameB.tube(seatTop, headTop, 0.015, 0.014, 6);
+  frameB.tube(headTop, fHub, 0.016, 0.012, 6);
 
-  b.tube(P(-0.17, 0.86, 0.36), P(0.17, 0.86, 0.36), 0.012, 0.012, 5);
+  // 前叉两片
+  softB.tube(at(-0.036, 0.80, 0.33), at(-0.036, WHEEL_R, 0.42), 0.008, 0.007, 4);
+  softB.tube(at(0.036, 0.80, 0.33), at(0.036, WHEEL_R, 0.42), 0.008, 0.007, 4);
 
-  const s = P(0, 0.775, -0.11);
-  b.box(s[0], s[1], s[2], 0.10, 0.035, 0.17);
+  // 车把
+  frameB.tube(at(-0.17, 0.86, 0.36), at(0.17, 0.86, 0.36), 0.012, 0.012, 6);
+  softB.tube(at(-0.17, 0.86, 0.36), at(-0.19, 0.84, 0.30), 0.010, 0.010, 4);
+  softB.tube(at(0.17, 0.86, 0.36), at(0.19, 0.84, 0.30), 0.010, 0.010, 4);
 
-  return b;
+  // 坐垫
+  const s = at(0, 0.775, -0.11);
+  saddleB.box(s[0], s[1], s[2], 0.10, 0.035, 0.17);
+
+  // 牙盘 + 曲柄
+  const ring = at(0.06, 0.30, -0.02);
+  softB.tube([ring[0] - 0.004, ring[1], ring[2]], [ring[0] + 0.004, ring[1], ring[2]], 0.09, 0.09, 10);
+  softB.tube([ring[0], ring[1], ring[2]], at(0.12, 0.22, -0.02), 0.008, 0.008, 4);
+  softB.box(...at(0.12, 0.22, -0.02), 0.04, 0.012, 0.09);
 }
 
 function buildBikes(rect) {
+  const P = new Parts();
   const [x, z, rw, rh] = rect;
-  const b = new Builder();
   const cz = z + rh / 2;
 
   for (let i = 0; i < 3; i++) {
     const bx = x + (rw * (i + 0.5)) / 3;
-    const one = buildBike(bx, cz, (i - 1) * 0.09);
-    b.pos.push(...one.pos);
-    b.nrm.push(...one.nrm);
+    bikeParts(P, bx, cz, (i - 1) * 0.09);
   }
 
-  return { mesh: b.build(), color: COLORS.metal, glow: 0.0 };
+  return P.finish();
 }
 
 function buildSign(sign, baseY, topY) {
-  const b = new Builder();
+  const P = new Parts();
   const [sx, sz] = sign.pos;
 
   const dir = ((typeof sign.facing === 'number' ? sign.facing : 270) * Math.PI) / 180;
@@ -430,91 +456,116 @@ function buildSign(sign, baseY, topY) {
   const h = topY - baseY;
   const cy = (baseY + topY) / 2;
 
-  b.box(sx, cy, sz, eastWest ? 0.05 : w, h, eastWest ? w : 0.05);
+  const panel = P.begin(C.panel, 0.12);
+  panel.box(sx, cy, sz, eastWest ? 0.05 : w, h, eastWest ? w : 0.05);
 
+  const frame = P.begin(C.frame);
+  frame.box(sx, cy, sz, eastWest ? 0.07 : w + 0.07, h + 0.07, eastWest ? w + 0.07 : 0.07);
+
+  const posts = P.begin(C.post);
   for (const u of [-0.35, 0.35]) {
     const px = sx + (eastWest ? 0 : u);
     const pz = sz + (eastWest ? u : 0);
-    b.tube([px, 0, pz], [px, baseY, pz], 0.032, 0.028, 7);
+    posts.tube([px, 0, pz], [px, baseY, pz], 0.032, 0.028, 7);
+    posts.box(px, 0.02, pz, 0.14, 0.04, 0.14);
   }
 
-  return { mesh: b.build(), color: COLORS.panel, glow: 0.15 };
+  return P.finish();
 }
 
 function buildLamp(rect) {
+  const P = new Parts();
   const [x, z, rw, rh] = rect;
   const cx = x + rw / 2;
   const cz = z + rh / 2;
   const H = 3.4;
 
-  const b = new Builder();
-  b.box(cx, 0.05, cz, 0.34, 0.10, 0.34);
-  b.tube([cx, 0.08, cz], [cx, H, cz], 0.105, 0.07, 9);
-  b.tube([cx, H, cz], [cx + 0.62, H + 0.02, cz], 0.05, 0.045, 7);
-  b.box(cx + 0.53, H - 0.06, cz, 0.40, 0.14, 0.24);
+  const metal = P.begin(C.metal);
+  metal.box(cx, 0.05, cz, 0.34, 0.10, 0.34);
+  metal.tube([cx, 0.08, cz], [cx, H, cz], 0.105, 0.07, 10);
+  metal.tube([cx, H, cz], [cx + 0.62, H + 0.02, cz], 0.05, 0.045, 7);
+  metal.box(cx + 0.53, H - 0.06, cz, 0.40, 0.14, 0.24);
 
-  return { mesh: b.build(), color: COLORS.metal, glow: 0.0 };
-}
+  const lens = P.begin(C.lamp, 1.0);
+  lens.box(cx + 0.53, H - 0.14, cz, 0.34, 0.02, 0.18);
 
-function buildLampGlow(rect) {
-  const [x, z, rw, rh] = rect;
-  const cx = x + rw / 2;
-  const cz = z + rh / 2;
-
-  const b = new Builder();
-  b.box(cx + 0.53, 3.4 - 0.14, cz, 0.34, 0.02, 0.18);
-
-  return { mesh: b.build(), color: COLORS.lamp, glow: 1.0 };
+  return P.finish();
 }
 
 function buildBin(rect) {
+  const P = new Parts();
   const [x, z, rw, rh] = rect;
   const cx = x + rw / 2;
   const cz = z + rh / 2;
   const r = Math.min(rw, rh) * 0.42;
 
-  const b = new Builder();
-  b.tube([cx, 0.04, cz], [cx, 0.86, cz], r, r, 12);
-  b.torusZ(cx, 0.86, cz, r, 0.02, 12, 4);
-  b.torusZ(cx, 0.05, cz, r, 0.02, 12, 4);
+  const body = P.begin(C.metal);
+  body.tube([cx, 0.04, cz], [cx, 0.86, cz], r, r, 14);
 
-  return { mesh: b.build(), color: COLORS.metal, glow: 0.0 };
+  const rim = P.begin(C.frame);
+  rim.torusZ(cx, 0.86, cz, r, 0.022, 14, 4);
+  rim.torusZ(cx, 0.05, cz, r, 0.022, 14, 4);
+
+  const lid = P.begin(C.dark);
+  lid.box(cx, 0.88, cz, r * 1.1, 0.03, r * 1.1);
+
+  return P.finish();
 }
 
 function buildPlanter(rect) {
+  const P = new Parts();
   const [x, z, rw, rh] = rect;
-  const b = new Builder();
 
-  const courses = [
+  const stone = P.begin(C.stone);
+  for (const c of [
     { y: 0.08, inset: 0.00, h: 0.16 },
     { y: 0.24, inset: 0.03, h: 0.16 },
     { y: 0.40, inset: 0.06, h: 0.14 }
-  ];
-
-  for (const c of courses) {
-    b.box(x + rw / 2, c.y, z + rh / 2, rw - c.inset * 2, c.h, rh - c.inset * 2);
+  ]) {
+    stone.box(x + rw / 2, c.y, z + rh / 2, rw - c.inset * 2, c.h, rh - c.inset * 2);
   }
 
-  return { mesh: b.build(), color: COLORS.stone, glow: 0.0 };
+  const soil = P.begin(C.soil);
+  soil.box(x + rw / 2, 0.46, z + rh / 2, rw - 0.18, 0.03, rh - 0.18);
+
+  const leaf = P.begin(C.foliage);
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2 + 0.3;
+    const bx = x + rw / 2 + Math.cos(a) * rw * 0.22;
+    const bz = z + rh / 2 + Math.sin(a) * rh * 0.22;
+    const tip = [bx + Math.cos(a) * 0.10, 0.92, bz + Math.sin(a) * 0.10];
+    leaf.tube([bx, 0.46, bz], tip, 0.012, 0.004, 4);
+  }
+
+  return P.finish();
 }
 
 function buildWall(rect) {
+  const P = new Parts();
   const [x, z, rw, rh] = rect;
   const H = 3.0;
 
-  const b = new Builder();
-  b.box(x + rw / 2, H / 2, z + rh / 2, rw, H, rh);
-  b.box(x + rw / 2, H + 0.06, z + rh / 2, rw + 0.12, 0.12, rh + 0.12);
+  const wall = P.begin(C.concrete);
+  wall.box(x + rw / 2, H / 2, z + rh / 2, rw, H, rh);
 
-  return { mesh: b.build(), color: COLORS.concrete, glow: 0.0 };
+  const trim = P.begin(C.stone);
+  trim.box(x + rw / 2, H + 0.06, z + rh / 2, rw + 0.12, 0.12, rh + 0.12);
+
+  const dark = P.begin(C.dark);
+  dark.box(x + rw * 0.5, 1.05, z + rh + 0.03, rw * 0.36, 2.1, 0.06);
+  for (const u of [0.16, 0.84]) {
+    dark.box(x + rw * u, 1.55, z + rh + 0.03, rw * 0.15, 0.8, 0.05);
+  }
+
+  return P.finish();
 }
 
-/** 未知物体：一个盒子 */
 function buildFallback(rect, baseY, topY) {
+  const P = new Parts();
   const [x, z, rw, rh] = rect;
-  const b = new Builder();
+  const b = P.begin(C.stone);
   b.box(x + rw / 2, (baseY + topY) / 2, z + rh / 2, rw, topY - baseY, rh);
-  return { mesh: b.build(), color: COLORS.stone, glow: 0.0 };
+  return P.finish();
 }
 
 /* ------------------------- 盲道 ------------------------- */
@@ -550,7 +601,6 @@ function buildTactile(scene) {
         const cz = a.z + dz * (t0 + t1) / 2;
         const sl = len / segs;
 
-        // 底板（很薄，只要一层）
         const c1 = [cx - ux * sl / 2 + px * halfW, 0.012, cz - uz * sl / 2 + pz * halfW];
         const c2 = [cx + ux * sl / 2 + px * halfW, 0.012, cz + uz * sl / 2 + pz * halfW];
         const c3 = [cx + ux * sl / 2 - px * halfW, 0.012, cz + uz * sl / 2 - pz * halfW];
@@ -581,7 +631,7 @@ export function tactileMeshFor(scene) {
 
 /* ------------------------- 帧 ------------------------- */
 
-let camera = { x: 0, z: 0, heading: 0 };
+const camera = { x: 0, z: 0, heading: 0 };
 
 export function setCamera(p) {
   camera.x = p.x;
@@ -595,23 +645,18 @@ export function clear() {
   gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
 }
 
-/** 画一个模型（世界坐标网格） */
-export function drawMesh(key, mesh, color, glow, alpha, fadeRadius = 999) {
-  if (!ok || alpha <= 0.01) return;
+export function drawMesh(mesh, color, glow, alpha, fadeRadius = 999) {
+  if (!ok || alpha <= 0.01 || !mesh) return;
 
-  const rec = upload(key, mesh);
+  if (!mesh.__gpu) mesh.__gpu = upload(mesh);
+  const rec = mesh.__gpu;
 
   const rad = (camera.heading * Math.PI) / 180;
   const cp = Math.cos((12 * Math.PI) / 180);
   const sp = Math.sin((12 * Math.PI) / 180);
 
-  // 眼在玩家位置、1.6 米高；朝 heading 方向、俯 12°
   const eye = [camera.x, 1.6, camera.z];
-  const dir = [
-    Math.sin(rad) * cp,
-    -sp,
-    -Math.cos(rad) * cp
-  ];
+  const dir = [Math.sin(rad) * cp, -sp, -Math.cos(rad) * cp];
   const center = [eye[0] + dir[0], eye[1] + dir[1], eye[2] + dir[2]];
 
   const view = lookAt(eye, center, [0, 1, 0]);
@@ -641,7 +686,7 @@ export function drawMesh(key, mesh, color, glow, alpha, fadeRadius = 999) {
   gl.drawArrays(gl.TRIANGLES, 0, rec.count);
 }
 
-/** 按物体类型构建并缓存模型 */
+/** 目标对应的部件数组：[{ mesh, color, glow }] */
 export function modelFor(target) {
   if (!ok || !target) return null;
 
@@ -649,38 +694,26 @@ export function modelFor(target) {
     ? 'sign:' + target.sign.id
     : 'obs:' + target.id;
 
-  if (vboCache.has('__model__' + key)) {
-    return vboCache.get('__model__' + key);
-  }
+  if (modelCache.has(key)) return modelCache.get(key);
 
-  let model = null;
+  let parts = null;
 
   if (target.kind === 'sign') {
-    model = buildSign(target.sign, target.baseY, target.topY);
+    parts = buildSign(target.sign, target.baseY, target.topY);
   } else {
     const rect = target.rect;
     switch (target.id) {
-      case 'bikes': model = buildBikes(rect); break;
-      case 'lamp': model = buildLamp(rect); break;
-      case 'bin': model = buildBin(rect); break;
-      case 'planter': model = buildPlanter(rect); break;
-      case 'teach_wall': model = buildWall(rect); break;
-      default: model = buildFallback(rect, target.baseY, target.topY);
+      case 'bikes': parts = buildBikes(rect); break;
+      case 'lamp': parts = buildLamp(rect); break;
+      case 'bin': parts = buildBin(rect); break;
+      case 'planter': parts = buildPlanter(rect); break;
+      case 'teach_wall': parts = buildWall(rect); break;
+      default: parts = buildFallback(rect, target.baseY, target.topY);
     }
   }
 
-  if (model) vboCache.set('__model__' + key, model);
-  return model;
+  modelCache.set(key, parts);
+  return parts;
 }
 
-/** 路灯的发光灯罩要单独画一层 */
-export function lampGlowFor(target) {
-  if (!ok || !target || target.id !== 'lamp') return null;
-  const key = 'lampglow:' + target.id;
-  if (vboCache.has(key)) return vboCache.get(key);
-  const m = buildLampGlow(target.rect);
-  vboCache.set(key, m);
-  return m;
-}
-
-export default { init, clear, setCamera, drawMesh, modelFor, tactileMeshFor, lampGlowFor };
+export default { init, clear, setCamera, drawMesh, modelFor, tactileMeshFor };

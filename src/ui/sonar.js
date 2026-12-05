@@ -354,7 +354,7 @@ function drawGroundReveal(now) {
   const ease = 1 - Math.pow(1 - t, 2.4);
   const radius = Math.min(CANE_RANGE * ease, GROUND_TACTILE_R);
 
-  webgl.drawMesh('tactile', mesh, [0.55, 0.48, 0.34], 0.2, alpha, radius);
+  webgl.drawMesh(mesh, [0.55, 0.48, 0.34], 0.2, alpha, radius);
 }
 
 /* ------------------------- 目标 ------------------------- */
@@ -398,14 +398,11 @@ function drawTarget(now) {
   const alpha = OUTLINE_ALPHA * fadeIn * fadeOut;
   if (alpha <= 0.01) return;
 
-  const model = webgl.modelFor(target);
-  if (model) {
-    webgl.drawMesh('m:' + (target.id || target.sign.id), model.mesh, model.color, model.glow, alpha);
-  }
+  const parts = webgl.modelFor(target);
+  if (!parts || parts.length === 0) return;
 
-  const glow = webgl.lampGlowFor(target);
-  if (glow) {
-    webgl.drawMesh('g:' + target.id, glow.mesh, glow.color, glow.glow, alpha * 1.2);
+  for (const part of parts) {
+    webgl.drawMesh(part.mesh, part.color, part.glow, alpha);
   }
 }
 
