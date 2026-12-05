@@ -1,19 +1,20 @@
 /**
- * 敲杖声波（视觉回显）
+ * 敲杖声波（3D 投影的视觉回显）
  *
- * 设计原则：**克制**。
+ * 效果：以玩家为球心，一个半球的冲击波向外膨胀。
+ *   - 地面上是一圈扩散的环（近大远小，自然形成椭圆）
+ *   - 另外三条经线从地面升到球顶，让轮廓看得出"厚度"
+ *   - 打到东西：波扩到那个距离时，在对应方位立起一小块弧形"墙"作轮廓
  *
- * 这个游戏的立意是"屏幕全黑，只靠耳朵"。所以这里不做地图、不做 HUD，
- * 只做一件事：把你敲的那一杖，画成一圈荡开的光。
- *   - 没打到东西 → 只有一圈淡淡的波，什么信息都不给
- *   - 打到东西   → 波在对应距离和方位停住，浮出一小段弧线轮廓，然后散掉
+ * 用真实的透视投影而不是画一个圆：
+ *   相机在玩家眼睛高度（1.6 米）朝前看，视野 62°。
+ *   所有点都按 3D 坐标 → 透视投影算屏幕位置，
+ *   所以近处的波在屏幕下方铺得很大、远处收拢到地平线附近 —— 这是"立体"的来源。
  *
- * 关键是"少"：透明度压得很低、只画一小段弧、停留不到一秒。
- * 它的作用是让旁观者（评委、同学）看见"你在听什么"，
- * 而不是让玩家多一个可以依赖的雷达。
+ * 设计原则没变：**克制**。透明度压得很低，只画必要的几条线，
+ * 敲完就消失，不留任何常驻元素。
  *
- * 如果不想要这一层，把 main.js 里的 sonar.init() 注释掉即可，
- * 其余模块不依赖本模块的任何数据。
+ * 不想要这一层：把 main.js 里的 sonar.init() 注释掉即可。
  */
 
 import { bus } from '../core/bus.js';
@@ -21,13 +22,30 @@ import { EVENTS } from '../core/contracts.js';
 
 /* ------------------------- 参数 ------------------------- */
 
-const RING_MS = 900;          // 单圈波纹从中心扩散到边缘的时长
-const MAX_FRACTION = 0.42;    // 最大半径占屏幕短边的比例（越小越克制）
-const CANE_RANGE = 8;         // 与 engine 的 CANE_RANGE 一致：8 米对应最外圈
-const WAVE_ALPHA = 0.16;      // 波纹本身的透明度上限（很淡）
-const OUTLINE_ALPHA = 0.42;   // 轮廓最亮时的透明度
-const OUTLINE_LIFE = 620;     // 轮廓出现后消散的时长
-const OUTLINE_SPAN = 0.30;    // 轮廓弧长（弧度，约 ±8.6°）—— 只是"一小段"
+const CAM_HEIGHT = 1.6;       // 相机高度（米）——人的眼高
+const CAM_PITCH_DEG = 12;     // 相机俯角。平视时脚边的地面永远在画面外，
+                              // 俯 12° 才能让波从脚前展开
+const FOV_DEG = 62;           // 垂直视野
+const CANE_RANGE = 8;         // 敲杖探测距离（米），波的最大半径
+const RING_MS = 950;          // 波从 0 扩到 8 米的时间
+
+const WAVE_ALPHA = 0.15;      // 波纹最亮时的透明度
+const OUTLINE_ALPHA = 0.40;   // 命中轮廓最亮时的透明度
+const OUTLINE_LIFE = 700;     // 轮廓停留时长
+const OUTLINE_SPAN = 0.42;    // 轮廓横向张角（弧度，约 ±12°）
+const OUTLINE_HEIGHT = 1.0;   // 轮廓高度（米），大致是自行车的高度
+
+const MERIDIAN_ANGLES = [0, Math.PI / 5, -Math.PI / 5];   // 三条经线：正前、左右各 36°
+const MERIDIAN_STEPS = 26;
+
+// 竖向压扁系数。
+// 真正的半球在 8 米半径时高达 8 米，经线会直接冲出屏幕，
+// 屏幕上只剩几根乱七八糟的斜线。压到 0.35（最高约 2.8 米），
+// 既看得出"这是个球壳"，又落在视野里。
+const HEIGHT_SCALE = 0.35;
+
+// 经线只画靠近地面的那一段（φ 从 90° 到 60°）。
+const MERIDIAN_PHI_MIN = Math.PI / 3;
 
 /* ------------------------- 状态 ------------------------- */
 
@@ -37,13 +55,8 @@ let dpr = 1;
 let inited = false;
 let rafId = 0;
 
-/** 正在扩散的波：[{ t0 }] */
-let waves = [];
-
-/** 最近一次敲杖结果 */
-let probe = null;
-
-/** 最近的敲杖时间，用来决定整层何时收工 */
+let wave = null;      // { t0 }
+let probe = null;     // 最近一次探测结果
 let lastAt = 0;
 
 /* ------------------------- 初始化 ------------------------- */
@@ -61,9 +74,8 @@ export function init() {
     inset: '0',
     width: '100%',
     height: '100%',
-    pointerEvents: 'none',      // 纯装饰，绝不挡点击
-    zIndex: '50',
-    opacity: '1'
+    pointerEvents: 'none',
+    zIndex: '50'
   });
 
   document.body.appendChild(canvas);
@@ -75,7 +87,7 @@ export function init() {
   bus.on(EVENTS.CANE_PROBE, (p) => {
     probe = p || null;
     lastAt = performance.now();
-    waves = [{ t0: lastAt }];           // 只有一圈：多圈会像雷达
+    wave = { t0: lastAt };
     requestDraw();
   });
 }
@@ -88,6 +100,51 @@ function resize() {
   c2d.setTransform(dpr, 0, 0, dpr, 0, 0);
 }
 
+/* ------------------------- 3D → 屏幕 ------------------------- */
+
+/**
+ * 世界坐标（相对玩家）→ 屏幕坐标。
+ *
+ * @param {number} x 右为正（米）
+ * @param {number} y 上为正（米，0 = 地面）
+ * @param {number} z 前为正（米）
+ * @returns {{x:number,y:number}|null} 在相机背后返回 null
+ */
+function project(x, y, z, w, h) {
+  const y0 = y - CAM_HEIGHT;
+  const pitch = (CAM_PITCH_DEG * Math.PI) / 180;
+
+  // 相机俯视：把世界绕 x 轴转一下再投影
+  const yc = y0 * Math.cos(pitch) + z * Math.sin(pitch);
+  const zc = -y0 * Math.sin(pitch) + z * Math.cos(pitch);
+
+  if (zc <= 0.12) return null;                   // 太近或背后，直接剔除
+
+  const f = (h / 2) / Math.tan((FOV_DEG * Math.PI / 180) / 2);
+  return {
+    x: w / 2 + (f * x) / zc,
+    y: h / 2 - (f * yc) / zc
+  };
+}
+
+/** 把一串 3D 点投影后描出来，遇到剔除点就断开 */
+function stroke3D(points, w, h, style, width) {
+  c2d.beginPath();
+  c2d.strokeStyle = style;
+  c2d.lineWidth = width;
+  c2d.lineCap = 'round';
+  c2d.lineJoin = 'round';
+
+  let drawing = false;
+  for (const p of points) {
+    const q = project(p[0], p[1], p[2], w, h);
+    if (!q) { drawing = false; continue; }
+    if (!drawing) { c2d.moveTo(q.x, q.y); drawing = true; }
+    else c2d.lineTo(q.x, q.y);
+  }
+  c2d.stroke();
+}
+
 /* ------------------------- 动画 ------------------------- */
 
 function requestDraw() {
@@ -96,7 +153,7 @@ function requestDraw() {
 
 function loop() {
   const now = performance.now();
-  const alive = now - lastAt < RING_MS + OUTLINE_LIFE + 80;
+  const alive = now - lastAt < RING_MS + OUTLINE_LIFE + 120;
 
   draw(now);
 
@@ -104,7 +161,7 @@ function loop() {
     rafId = requestAnimationFrame(loop);
   } else {
     rafId = 0;
-    waves = [];
+    wave = null;
     c2d.clearRect(0, 0, window.innerWidth, window.innerHeight);
   }
 }
@@ -114,98 +171,104 @@ function loop() {
 function draw(now) {
   const w = window.innerWidth;
   const h = window.innerHeight;
-  const cx = w / 2;
-  const cy = h / 2;
-  const rmax = Math.min(w, h) * MAX_FRACTION;
-
   c2d.clearRect(0, 0, w, h);
 
-  // 1) 波纹
-  const aliveWaves = [];
-  for (const wave of waves) {
-    const t = (now - wave.t0) / RING_MS;
-    if (t < 0) { aliveWaves.push(wave); continue; }
-    if (t > 1) continue;
+  if (wave) drawWave(now, w, h);
+  drawOutline(now, w, h);
+}
 
-    const ease = 1 - Math.pow(1 - t, 2.4);   // 先快后慢，像水波
-    const r = rmax * ease;
-    const alpha = WAVE_ALPHA * (1 - t);
+/** 半球冲击波 */
+function drawWave(now, w, h) {
+  const t = (now - wave.t0) / RING_MS;
+  if (t < 0 || t > 1) return;
 
-    if (alpha <= 0.004) continue;
+  const ease = 1 - Math.pow(1 - t, 2.4);
+  const R = CANE_RANGE * ease;
+  if (R < 0.05) return;
 
-    c2d.beginPath();
-    c2d.arc(cx, cy, r, 0, Math.PI * 2);
-    c2d.strokeStyle = `rgba(140, 205, 255, ${alpha})`;
-    c2d.lineWidth = 1.6;
-    c2d.stroke();
+  const alpha = WAVE_ALPHA * (1 - t);
+  if (alpha <= 0.004) return;
 
-    aliveWaves.push(wave);
+  const rgb = '150, 210, 255';
+
+  // ① 地面上的那一圈（半球与地面的交线）
+  const ground = [];
+  for (let i = 0; i <= 180; i++) {
+    const a = (i / 180) * Math.PI * 2;
+    ground.push([R * Math.sin(a), 0, R * Math.cos(a)]);
   }
-  waves = aliveWaves;
+  stroke3D(ground, w, h, `rgba(${rgb}, ${alpha})`, 1.6);
 
-  // 2) 打到东西时的一小段轮廓
-  drawOutline(now, cx, cy, rmax);
+  // ② 三条经线：从地面升起来一小段，给轮廓一个"厚度"
+  for (const theta of MERIDIAN_ANGLES) {
+    const pts = [];
+    for (let i = 0; i <= MERIDIAN_STEPS; i++) {
+      const f = i / MERIDIAN_STEPS;
+      const phi = Math.PI / 2 - (Math.PI / 2 - MERIDIAN_PHI_MIN) * f;  // π/2 → π/3
+      const rho = R * Math.sin(phi);
+      pts.push([
+        rho * Math.sin(theta),
+        R * Math.cos(phi) * HEIGHT_SCALE,
+        rho * Math.cos(theta)
+      ]);
+    }
+    stroke3D(pts, w, h, `rgba(${rgb}, ${alpha * 0.55})`, 1.2);
+  }
 }
 
 /**
- * 轮廓：只画"波刚碰到它的那一刻"该看到的东西。
+ * 命中轮廓：一小块立在那个方位的弧形"墙"。
  *
- * 出现的时机由距离决定 —— 波先到近的东西，后到远的东西。
- * 这一点很重要：如果一敲就全部显示，玩家会把它当成雷达；
- * 让它跟着波的节奏出现，才像"听见了"。
+ * 出现的时机跟着波走 —— 波先到近处的东西，后到远处的。
+ * 这样它像"听见之后浮现"，而不是一敲就把答案亮出来。
  */
-function drawOutline(now, cx, cy, rmax) {
+function drawOutline(now, w, h) {
   const p = probe;
   if (!p || !p.hit || !Number.isFinite(p.distance)) return;
 
-  const dist = Math.max(0.2, Math.min(p.distance, CANE_RANGE));
-  const hitR = (dist / CANE_RANGE) * rmax;
+  const dist = Math.max(0.3, Math.min(p.distance, CANE_RANGE));
 
-  // 波到达该距离的时刻
-  const tArrive = timeAtRadius(hitR, rmax) * RING_MS;
+  // 波扩到 dist 的时刻
+  const ease = dist / CANE_RANGE;
+  const tArrive = (1 - Math.pow(1 - ease, 1 / 2.4)) * RING_MS;
   const since = now - lastAt - tArrive;
+
   if (since < 0 || since > OUTLINE_LIFE) return;
 
-  // 淡入 120ms，然后淡出
-  const fadeIn = Math.min(1, since / 120);
-  const fadeOut = 1 - Math.max(0, (since - 120) / (OUTLINE_LIFE - 120));
+  const fadeIn = Math.min(1, since / 130);
+  const fadeOut = 1 - Math.max(0, (since - 130) / (OUTLINE_LIFE - 130));
   const alpha = OUTLINE_ALPHA * fadeIn * fadeOut;
   if (alpha <= 0.01) return;
 
-  // bearing 只有 left / ahead / right（不含正后方，见 test-log T-001）
-  const center = p.bearing === 'left' ? -Math.PI / 3
-    : p.bearing === 'right' ? Math.PI / 3
+  // bearing 只有 left / ahead / right（不含正后方，见 docs/test-log.md T-001）。
+  // 用 ±30° 而不是 ±60°：±60° 落在水平视野外，画出来会跑到屏幕边缘之外。
+  const center = p.bearing === 'left' ? -Math.PI / 6
+    : p.bearing === 'right' ? Math.PI / 6
       : 0;
 
-  const from = center - OUTLINE_SPAN / 2;
-  const to = center + OUTLINE_SPAN / 2;
+  const a0 = center - OUTLINE_SPAN / 2;
+  const a1 = center + OUTLINE_SPAN / 2;
+  const base = `rgba(175, 225, 255, ${alpha})`;
+  const faint = `rgba(175, 225, 255, ${alpha * 0.4})`;
 
-  c2d.save();
+  // 底边：贴地的一道弧
+  const bottom = [];
+  for (let i = 0; i <= 12; i++) {
+    const a = a0 + (a1 - a0) * (i / 12);
+    bottom.push([dist * Math.sin(a), 0, dist * Math.cos(a)]);
+  }
+  stroke3D(bottom, w, h, base, 1.8);
 
-  // 主轮廓
-  c2d.beginPath();
-  c2d.arc(cx, cy, hitR, from, to);
-  c2d.strokeStyle = `rgba(170, 220, 255, ${alpha})`;
-  c2d.lineWidth = 1.8;
-  c2d.lineCap = 'round';
-  c2d.stroke();
+  // 顶边：抬高 OUTLINE_HEIGHT，形成"墙"的上沿
+  const top = bottom.map(([x, , z]) => [x, OUTLINE_HEIGHT, z]);
+  stroke3D(top, w, h, faint, 1.2);
 
-  // 里面再描一道更淡的，暗示"它有厚度"而不是一道光
-  c2d.beginPath();
-  c2d.arc(cx, cy, hitR * 0.965, from + 0.02, to - 0.02);
-  c2d.strokeStyle = `rgba(170, 220, 255, ${alpha * 0.35})`;
-  c2d.lineWidth = 1;
-  c2d.stroke();
-
-  c2d.restore();
-}
-
-/** 反解缓动：半径到达 r 时的归一化时间 t */
-function timeAtRadius(r, rmax) {
-  if (rmax <= 0) return 0;
-  const ease = Math.max(0, Math.min(1, r / rmax));
-  // ease = 1 - (1-t)^2.4  →  t = 1 - (1-ease)^(1/2.4)
-  return 1 - Math.pow(1 - ease, 1 / 2.4);
+  // 两条竖边，把轮廓闭合起来
+  for (const a of [a0, a1]) {
+    const x = dist * Math.sin(a);
+    const z = dist * Math.cos(a);
+    stroke3D([[x, 0, z], [x, OUTLINE_HEIGHT, z]], w, h, base, 1.2);
+  }
 }
 
 export default { init };
