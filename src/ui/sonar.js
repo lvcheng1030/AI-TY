@@ -1,42 +1,44 @@
 /**
- * 敲杖显像 —— 软件渲染器版
+ * 敲杖显像（3D 投影的视觉回显）
  *
- * ── 玩法 ──────────────────────────────────────────────────
- *   空格 = 普通敲杖：只有声音
- *   F    = 显像敲杖：声音一样，消耗 1 点「注意力」（每局 6 点）
- *   F9 / 左下角双击 = 调试用无限注意力
+ * ── 玩法规则（B 方案：显像是一种资源）──────────────────────────
+ *   空格 = 普通敲杖：只有声音，屏幕上什么都不显示
+ *   F    = 带显像的敲杖：声音完全一样，但消耗 1 点「注意力」
+ *   每局 6 点，用完就只能靠耳朵走完剩下的路
+ *
+ *   为什么做成资源而不是开关：
+ *   纯听觉太难、常开又太简单。改成有限次数的"看一眼"，
+ *   玩家就得自己决定这一杖值不值得花。用得越省，越接近真实处境。
  *
  * ── 渲染 ──────────────────────────────────────────────────
- *   这里不是"画线框"，是一个极小的软件渲染器：
- *     顶点 → 相机变换 → 透视投影 → 法线朝向相机
- *           → 光照着色 + 边缘光 + 距离雾 → 按深度排序 → 填充多边形
+ *   相机在 1.6 米眼高、俯 12°、62° 视野，全部走透视投影。
+ *   物体按真实几何搭线框（自行车有辐条、路灯是锥形杆身、
+ *   垃圾桶有桶箍、花坛是叠石），并按远近分三档线宽与明度。
  *
- *   自行车是实体（轮胎环面、车架圆柱管），盲道是一块块带纵向凸棱的
- *   导盲砖，而不是一条色带。
- *
- *   画法用画家算法：不做背面剔除，全部按深度从远到近铺。
- *   代价是多重画一半的面，好处是不会因为顶点绕序写反而露出内壁。
+ *   调试：`?debug=1` 让注意力无限，方便反复看模型。
  */
 
 import { bus } from '../core/bus.js';
 import { EVENTS } from '../core/contracts.js';
 import * as scene from '../world/scene.js';
 
-const BUILD = 'sonar-v7 实体渲染';
+const BUILD = 'sonar-v6 注意力资源';
 
 /* ------------------------- 参数 ------------------------- */
 
 const CAM_HEIGHT = 1.6;
-const CAM_PITCH = (12 * Math.PI) / 180;
+const CAM_PITCH_DEG = 12;
 const FOV_DEG = 62;
 const CANE_RANGE = 8;
 const RING_MS = 950;
 
 const WAVE_ALPHA = 0.13;
-const OUTLINE_ALPHA = 0.9;
-const OUTLINE_LIFE = 1000;
+const OUTLINE_ALPHA = 0.52;
+const OUTLINE_LIFE = 900;
 
-const GROUND_TACTILE_R = 4.2;
+const GROUND_TACTILE_R = 3.2;
+const GROUND_TACTILE_ALPHA = 0.20;
+const GRID_CELL = 2.0;
 const STRIP_STEP = 0.5;
 
 const HEIGHT_SCALE = 0.35;
@@ -44,15 +46,17 @@ const MERIDIAN_ANGLES = [0, Math.PI / 5, -Math.PI / 5];
 const MERIDIAN_STEPS = 26;
 const MERIDIAN_PHI_MIN = Math.PI / 3;
 
+/** 每局可用的显像次数 */
 const ATTENTION_MAX = 6;
 
 const DEBUG = typeof location !== 'undefined'
   && new URLSearchParams(location.search).get('debug') === '1';
 
-/** 主光（相机空间，指向光源） */
-const LIGHT = norm3([-0.38, 0.62, -0.68]);
-/** 边缘光（侧后方） */
-const RIM_LIGHT = norm3([0.75, 0.25, 0.6]);
+const GROUND_LOOK = {
+  tactile: { rgb: '255, 214, 130', alpha: GROUND_TACTILE_ALPHA },
+  grass: { rgb: '110, 200, 140', alpha: 0.15 },
+  concrete: { rgb: '150, 170, 190', alpha: 0.05 }
+};
 
 /* ------------------------- 状态 ------------------------- */
 
@@ -68,28 +72,11 @@ let target = null;
 let lastAt = 0;
 
 let attention = ATTENTION_MAX;
+
+/** 作弊模式：注意力无限。只为调试，正常玩法里不该出现 */
 let cheat = false;
 
 const player = { x: 0, z: 0, heading: 0 };
-
-let tactileCache = { id: null, items: null };
-const modelCache = new Map();
-
-/* ------------------------- 向量 ------------------------- */
-
-function sub3(a, b) { return [a[0] - b[0], a[1] - b[1], a[2] - b[2]]; }
-function cross3(a, b) {
-  return [
-    a[1] * b[2] - a[2] * b[1],
-    a[2] * b[0] - a[0] * b[2],
-    a[0] * b[1] - a[1] * b[0]
-  ];
-}
-function dot3(a, b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
-function norm3(a) {
-  const l = Math.hypot(a[0], a[1], a[2]) || 1;
-  return [a[0] / l, a[1] / l, a[2] / l];
-}
 
 /* ------------------------- 初始化 ------------------------- */
 
@@ -121,10 +108,6 @@ export function init() {
     attention = ATTENTION_MAX;
     console.info(`[sonar] 新的一局：注意力 ${attention}/${ATTENTION_MAX}`);
   });
-  bus.on(EVENTS.SCENE_LOADED, () => {
-    tactileCache = { id: null, items: null };
-    modelCache.clear();
-  });
   bus.on(EVENTS.PLAYER_MOVED, (p) => {
     if (!p || typeof p.x !== 'number') return;
     player.x = p.x;
@@ -132,11 +115,23 @@ export function init() {
     if (typeof p.heading === 'number') player.heading = p.heading;
   });
 
-  installCheatHotspot();
-
   console.info(`[sonar] 已启用：${BUILD}（空格=只出声，F=显像 -1，每局 ${ATTENTION_MAX} 次）`);
+
+  installCheatHotspot();
 }
 
+/**
+ * 隐藏的作弊开关。
+ *
+ * 位置：屏幕左下角一个 44×44 的透明区域——看不见、没边框、光标也不变。
+ * 触发：1.2 秒内连点 3 次；再连点 3 次关闭。
+ *
+ * 为什么用"透明热区 + 连点"而不是按钮：
+ * 它在界面上完全不存在，误触概率接近零，也不影响任何布局；
+ * 但知道位置的人一秒钟就能开。
+ *
+ * 开挂内容：注意力不再消耗。碰撞、声音、任务判定全部照常。
+ */
 function installCheatHotspot() {
   const spot = document.createElement('div');
   spot.id = 'cheat-spot';
@@ -150,6 +145,7 @@ function installCheatHotspot() {
     height: '80px',
     opacity: '0',
     zIndex: '9999',
+    // 只有鼠标真的移进来才会变成十字准星 —— 界面上其余时候完全看不出来
     cursor: 'crosshair',
     userSelect: 'none',
     WebkitTapHighlightColor: 'transparent'
@@ -159,12 +155,19 @@ function installCheatHotspot() {
 
   let taps = [];
   spot.addEventListener('pointerdown', () => {
+    // 故意不 stopPropagation：这一下也要能当用户手势去解锁音频
     const now = performance.now();
     taps = taps.filter((t) => now - t < 1500);
     taps.push(now);
-    if (taps.length >= 2) { taps = []; toggleCheat(); }
+
+    if (taps.length >= 2) {
+      taps = [];
+      toggleCheat();
+    }
   });
 
+  // 键盘通道：F9 直接切换。
+  // 热区藏在角落不好瞄，F9 是给"知道有这回事的人"用的备用开关。
   window.addEventListener('keydown', (e) => {
     if (e.code !== 'F9') return;
     e.preventDefault();
@@ -174,11 +177,14 @@ function installCheatHotspot() {
 
 function toggleCheat() {
   cheat = !cheat;
-  console.info(cheat
-    ? '[sonar] 作弊模式：开。注意力无限（F9 或左下角双击）'
-    : '[sonar] 作弊模式：关。恢复正常消耗');
+  console.info(
+    cheat
+      ? '[sonar] 作弊模式：开。注意力无限（F9 或左下角双击）'
+      : '[sonar] 作弊模式：关。恢复正常消耗'
+  );
 }
 
+/** 只有"要显像"的那一杖才画，而且扣点数 */
 function onProbe(p) {
   probe = p || null;
   if (!probe || !probe.visual) return;
@@ -207,36 +213,54 @@ function resize() {
   c2d.setTransform(dpr, 0, 0, dpr, 0, 0);
 }
 
-/* ------------------------- 相机 ------------------------- */
+/* ------------------------- 目标解析 ------------------------- */
 
-function toCam3(wx, wy, wz) {
-  const rad = (player.heading * Math.PI) / 180;
-  const cy = Math.cos(rad);
-  const sy = Math.sin(rad);
+function resolveTarget(p, t0) {
+  if (!p || !p.hit || !Number.isFinite(p.distance) || !p.obstacleId) return null;
 
-  const dx = wx - player.x;
-  const dy = wy - CAM_HEIGHT;
-  const dz = wz - player.z;
+  const s = scene.getCurrent();
+  if (!s) return null;
 
-  const X = dx * cy + dz * sy;
-  const Z0 = dx * sy - dz * cy;
+  const baseY = Number.isFinite(p.base) ? p.base : 0;
+  const topY = Number.isFinite(p.top) ? p.top : 1.0;
 
-  const cp = Math.cos(CAM_PITCH);
-  const sp = Math.sin(CAM_PITCH);
+  if (p.kind === 'sign') {
+    const sign = (s.signs || []).find((x) => x.id === p.obstacleId);
+    if (!sign) return null;
+    return { kind: 'sign', sign, baseY, topY, dist: p.distance, t0 };
+  }
 
+  const obstacle = (s.obstacles || []).find((o) => o.id === p.obstacleId);
+  if (!obstacle) return null;
   return {
-    x: X,
-    y: dy * cp + Z0 * sp,
-    z: -dy * sp + Z0 * cp
+    kind: 'obstacle', id: obstacle.id, rect: obstacle.rect,
+    baseY, topY, dist: p.distance, t0
   };
 }
 
-function projectCam(c) {
-  if (c.z <= 0.1) return null;
-  const w = window.innerWidth;
-  const h = window.innerHeight;
+/* ------------------------- 坐标 ------------------------- */
+
+function toCam(wx, wz) {
+  const rad = (player.heading * Math.PI) / 180;
+  const dx = wx - player.x;
+  const dz = wz - player.z;
+  return {
+    x: dx * Math.cos(rad) + dz * Math.sin(rad),
+    z: dx * Math.sin(rad) - dz * Math.cos(rad)
+  };
+}
+
+function project(x, y, z, w, h) {
+  const y0 = y - CAM_HEIGHT;
+  const pitch = (CAM_PITCH_DEG * Math.PI) / 180;
+
+  const yc = y0 * Math.cos(pitch) + z * Math.sin(pitch);
+  const zc = -y0 * Math.sin(pitch) + z * Math.cos(pitch);
+
+  if (zc <= 0.12) return null;
+
   const f = (h / 2) / Math.tan((FOV_DEG * Math.PI) / 180 / 2);
-  return { x: w / 2 + (f * c.x) / c.z, y: h / 2 - (f * c.y) / c.z };
+  return { x: w / 2 + (f * x) / zc, y: h / 2 - (f * yc) / zc };
 }
 
 /* ------------------------- 循环 ------------------------- */
@@ -247,7 +271,7 @@ function requestDraw() {
 
 function loop() {
   const now = performance.now();
-  const alive = now - lastAt < RING_MS + OUTLINE_LIFE + 160;
+  const alive = now - lastAt < RING_MS + OUTLINE_LIFE + 140;
 
   draw(now);
 
@@ -267,328 +291,7 @@ function draw(now) {
   c2d.clearRect(0, 0, w, h);
 
   if (wave) drawWave(now, w, h);
-  drawTarget(now);
-}
-
-/* ------------------------- 网格构建 ------------------------- */
-
-function mesh(verts, faces, mat) {
-  return { verts, faces, mat };
-}
-
-/** 轴对齐盒子 */
-function boxMesh(cx, cy, cz, sx, sy, sz, mat) {
-  const hx = sx / 2;
-  const hy = sy / 2;
-  const hz = sz / 2;
-
-  const v = [
-    [cx - hx, cy - hy, cz - hz], [cx + hx, cy - hy, cz - hz],
-    [cx + hx, cy - hy, cz + hz], [cx - hx, cy - hy, cz + hz],
-    [cx - hx, cy + hy, cz - hz], [cx + hx, cy + hy, cz - hz],
-    [cx + hx, cy + hy, cz + hz], [cx - hx, cy + hy, cz + hz]
-  ];
-
-  const f = [
-    [0, 1, 2, 3],
-    [4, 7, 6, 5],
-    [0, 4, 5, 1],
-    [3, 2, 6, 7],
-    [1, 5, 6, 2],
-    [0, 3, 7, 4]
-  ];
-
-  return mesh(v, f, mat);
-}
-
-/** 沿任意水平方向的长条（盲道凸棱走这里） */
-function beamMesh(cx, cy, cz, ux, uz, len, width, height, mat) {
-  const px = -uz;
-  const pz = ux;
-  const hl = len / 2;
-  const hw = width / 2;
-
-  const corner = (su, sp, y) => [
-    cx + ux * su * hl + px * sp * hw,
-    y,
-    cz + uz * su * hl + pz * sp * hw
-  ];
-
-  const v = [
-    corner(-1, -1, cy), corner(1, -1, cy), corner(1, 1, cy), corner(-1, 1, cy),
-    corner(-1, -1, cy + height), corner(1, -1, cy + height),
-    corner(1, 1, cy + height), corner(-1, 1, cy + height)
-  ];
-
-  const f = [
-    [0, 1, 2, 3],
-    [4, 7, 6, 5],
-    [0, 4, 5, 1],
-    [3, 2, 6, 7],
-    [1, 5, 6, 2],
-    [0, 3, 7, 4]
-  ];
-
-  return mesh(v, f, mat);
-}
-
-/** 圆柱 / 圆台 */
-function tubeMesh(p1, p2, r1, r2, segs, mat) {
-  const axis = norm3(sub3(p2, p1));
-  const up = Math.abs(axis[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0];
-  const u = norm3(cross3(axis, up));
-  const v = cross3(axis, u);
-
-  const verts = [];
-  for (const [p, r] of [[p1, r1], [p2, r2]]) {
-    for (let i = 0; i < segs; i++) {
-      const a = (i / segs) * Math.PI * 2;
-      const c = Math.cos(a);
-      const s = Math.sin(a);
-      verts.push([
-        p[0] + (u[0] * c + v[0] * s) * r,
-        p[1] + (u[1] * c + v[1] * s) * r,
-        p[2] + (u[2] * c + v[2] * s) * r
-      ]);
-    }
-  }
-
-  const faces = [];
-  for (let i = 0; i < segs; i++) {
-    const j = (i + 1) % segs;
-    faces.push([i, j, segs + j, segs + i]);
-  }
-
-  return mesh(verts, faces, mat);
-}
-
-/** 水平圆面 */
-function diskMeshY(cx, cy, cz, r, segs, mat) {
-  const verts = [];
-  for (let i = 0; i < segs; i++) {
-    const a = (i / segs) * Math.PI * 2;
-    verts.push([cx + Math.cos(a) * r, cy, cz + Math.sin(a) * r]);
-  }
-  return mesh(verts, [Array.from({ length: segs }, (_, i) => i)], mat);
-}
-
-/** 竖立圆环（轮胎） */
-function torusMeshZ(cx, cy, cz, R, r, major, minor, mat) {
-  const verts = [];
-  for (let i = 0; i < major; i++) {
-    const a = (i / major) * Math.PI * 2;
-    const ca = Math.cos(a);
-    const sa = Math.sin(a);
-    for (let j = 0; j < minor; j++) {
-      const b = (j / minor) * Math.PI * 2;
-      const rr = R + Math.cos(b) * r;
-      verts.push([cx, cy + sa * rr, cz + ca * rr]);
-    }
-  }
-
-  const faces = [];
-  for (let i = 0; i < major; i++) {
-    for (let j = 0; j < minor; j++) {
-      const i2 = (i + 1) % major;
-      const j2 = (j + 1) % minor;
-      faces.push([
-        i * minor + j,
-        i2 * minor + j,
-        i2 * minor + j2,
-        i * minor + j2
-      ]);
-    }
-  }
-
-  return mesh(verts, faces, mat);
-}
-
-/* ------------------------- 材质 ------------------------- */
-
-const MAT = {
-  metal: { rgb: [92, 138, 186], glow: 0.3 },
-  tire: { rgb: [44, 56, 72], glow: 0.12 },
-  stone: { rgb: [102, 122, 144], glow: 0.14 },
-  panel: { rgb: [84, 148, 196], glow: 0.35 },
-  post: { rgb: [118, 130, 146], glow: 0.18 },
-  foliage: { rgb: [56, 122, 90], glow: 0.12 },
-  lamp: { rgb: [170, 216, 255], glow: 1.0 },
-  brick: { rgb: [158, 138, 98], glow: 0.28 },
-  concrete: { rgb: [94, 102, 116], glow: 0.1 }
-};
-
-/* ------------------------- 渲染 ------------------------- */
-
-/**
- * 画家算法渲染一组网格。
- * 不做背面剔除：全部按深度从远到近画，避免绕序问题导致露内壁。
- */
-function renderMeshes(meshes, alpha, fogNear = 2, fogFar = 14) {
-  if (!meshes || meshes.length === 0 || alpha <= 0.01) return;
-
-  const faces = [];
-
-  for (const m of meshes) {
-    if (!m || !m.verts || !m.faces) continue;
-
-    const cam = m.verts.map((v) => toCam3(v[0], v[1], v[2]));
-
-    for (const f of m.faces) {
-      let ok = true;
-      let zSum = 0;
-      let cx = 0;
-      let cyy = 0;
-      let czz = 0;
-
-      const pts = [];
-      for (const idx of f) {
-        const c = cam[idx];
-        if (!c || c.z <= 0.1) { ok = false; break; }
-        const s = projectCam(c);
-        if (!s) { ok = false; break; }
-        pts.push(s);
-        zSum += c.z;
-        cx += c.x;
-        cyy += c.y;
-        czz += c.z;
-      }
-      if (!ok || pts.length < 3) continue;
-
-      const n0 = f.length;
-      cx /= n0;
-      cyy /= n0;
-      czz /= n0;
-
-      const a0 = cam[f[0]];
-      const b0 = cam[f[1]];
-      const c0 = cam[f[2]];
-      let n = norm3(cross3(sub3(b0, a0), sub3(c0, a0)));
-
-      // 法线翻到朝向相机的一侧（不依赖顶点绕序）
-      if (dot3(n, [cx, cyy, czz]) > 0) n = [-n[0], -n[1], -n[2]];
-
-      faces.push({
-        pts,
-        depth: zSum / n0,
-        diff: Math.max(0, dot3(n, LIGHT)),
-        rim: Math.max(0, dot3(n, RIM_LIGHT)),
-        mat: m.mat
-      });
-    }
-  }
-
-  faces.sort((p, q) => q.depth - p.depth);
-
-  for (const face of faces) {
-    const fog = Math.min(1, Math.max(0.1, 1 - (face.depth - fogNear) / (fogFar - fogNear)));
-    const m = face.mat || MAT.stone;
-
-    const light = 0.22 + 0.9 * face.diff;
-    const edge = 0.55 * face.rim * face.rim;
-
-    const r = Math.min(255, m.rgb[0] * light + 140 * edge);
-    const g = Math.min(255, m.rgb[1] * light + 185 * edge);
-    const b = Math.min(255, m.rgb[2] * light + 232 * edge);
-
-    const a = Math.min(1, alpha * fog * (0.5 + 0.5 * m.glow));
-
-    c2d.beginPath();
-    c2d.moveTo(face.pts[0].x, face.pts[0].y);
-    for (let i = 1; i < face.pts.length; i++) c2d.lineTo(face.pts[i].x, face.pts[i].y);
-    c2d.closePath();
-
-    c2d.fillStyle = `rgba(${r | 0}, ${g | 0}, ${b | 0}, ${a})`;
-    c2d.fill();
-  }
-}
-
-/** 线段（辐条等） */
-function renderLines(segs, alpha, color = [150, 200, 240]) {
-  if (!segs || segs.length === 0) return;
-
-  const w = window.innerWidth;
-  const h = window.innerHeight;
-  const f = (h / 2) / Math.tan((FOV_DEG * Math.PI) / 180 / 2);
-
-  const near = [];
-  const far = [];
-
-  for (const [a, b] of segs) {
-    const ca = toCam3(a[0], a[1], a[2]);
-    const cb = toCam3(b[0], b[1], b[2]);
-    if (ca.z <= 0.1 || cb.z <= 0.1) continue;
-
-    const qa = { x: w / 2 + (f * ca.x) / ca.z, y: h / 2 - (f * ca.y) / ca.z };
-    const qb = { x: w / 2 + (f * cb.x) / cb.z, y: h / 2 - (f * cb.y) / cb.z };
-    const d = (ca.z + cb.z) / 2;
-
-    (d < 4 ? near : far).push([qa, qb]);
-  }
-
-  for (const [list, mul] of [[near, 1], [far, 0.45]]) {
-    if (list.length === 0) continue;
-    c2d.beginPath();
-    for (const [qa, qb] of list) {
-      c2d.moveTo(qa.x, qa.y);
-      c2d.lineTo(qb.x, qb.y);
-    }
-    c2d.strokeStyle = `rgba(${color[0]}, ${color[1]}, ${color[2]}, ${alpha * mul})`;
-    c2d.lineWidth = 1;
-    c2d.stroke();
-  }
-}
-
-/* ------------------------- 目标 ------------------------- */
-
-function resolveTarget(p, t0) {
-  if (!p || !p.hit || !Number.isFinite(p.distance) || !p.obstacleId) return null;
-
-  const s = scene.getCurrent();
-  if (!s) return null;
-
-  const baseY = Number.isFinite(p.base) ? p.base : 0;
-  const topY = Number.isFinite(p.top) ? p.top : 1.0;
-
-  if (p.kind === 'sign') {
-    const sign = (s.signs || []).find((x) => x.id === p.obstacleId);
-    if (!sign) return null;
-    const t = { kind: 'sign', sign, baseY, topY, dist: p.distance, t0 };
-    t.model = modelFor(t);
-    return t;
-  }
-
-  const obstacle = (s.obstacles || []).find((o) => o.id === p.obstacleId);
-  if (!obstacle) return null;
-
-  const t = {
-    kind: 'obstacle', id: obstacle.id, rect: obstacle.rect,
-    baseY, topY, dist: p.distance, t0
-  };
-  t.model = modelFor(t);
-  return t;
-}
-
-function drawTarget(now) {
-  if (!target || !target.model) return;
-
-  const dist = Math.max(0.3, Math.min(target.dist, CANE_RANGE));
-
-  const ease = dist / CANE_RANGE;
-  const tArrive = (1 - Math.pow(1 - ease, 1 / 2.4)) * RING_MS;
-  const since = now - target.t0 - tArrive;
-
-  if (since < 0 || since > OUTLINE_LIFE) return;
-
-  const fadeIn = Math.min(1, since / 90);
-  const fadeOut = 1 - Math.max(0, (since - 90) / (OUTLINE_LIFE - 90));
-  const alpha = OUTLINE_ALPHA * fadeIn * fadeOut;
-  if (alpha <= 0.01) return;
-
-  c2d.save();
-  c2d.globalCompositeOperation = 'lighter';
-  renderMeshes(target.model.meshes, alpha);
-  renderLines(target.model.lines, alpha * 0.8);
-  c2d.restore();
+  drawOutline(now, w, h);
 }
 
 /* ------------------------- 波 ------------------------- */
@@ -604,7 +307,7 @@ function drawWave(now, w, h) {
   const alpha = WAVE_ALPHA * (1 - t);
   if (alpha <= 0.004) return;
 
-  drawGroundReveal(R, 1 - t);
+  drawGroundReveal(R, 1 - t, w, h);
 
   c2d.save();
   c2d.globalCompositeOperation = 'lighter';
@@ -641,7 +344,7 @@ function drawGroundRing(R, alpha, w, h, width, glow) {
   let started = false;
   for (let i = 0; i <= N; i++) {
     const a = (i / N) * Math.PI * 2;
-    const q = projectCam({ x: R * Math.sin(a), y: 0, z: R * Math.cos(a) });
+    const q = project(R * Math.sin(a), 0, R * Math.cos(a), w, h);
     if (!q) { started = false; continue; }
     if (!started) { c2d.moveTo(q.x, q.y); started = true; }
     else c2d.lineTo(q.x, q.y);
@@ -665,8 +368,8 @@ function drawGroundRing(R, alpha, w, h, width, glow) {
     const zMid = (R * Math.cos(a0) + R * Math.cos(a1)) / 2;
     if (zMid > R * 0.45) continue;
 
-    const p0 = projectCam({ x: R * Math.sin(a0), y: 0, z: R * Math.cos(a0) });
-    const p1 = projectCam({ x: R * Math.sin(a1), y: 0, z: R * Math.cos(a1) });
+    const p0 = project(R * Math.sin(a0), 0, R * Math.cos(a0), w, h);
+    const p1 = project(R * Math.sin(a1), 0, R * Math.cos(a1), w, h);
     if (!p0 || !p1) continue;
 
     c2d.beginPath();
@@ -687,7 +390,7 @@ function strokeCam(points, style, width) {
 
   let drawing = false;
   for (const p of points) {
-    const q = projectCam(p);
+    const q = project(p[0], p[1], p[2], window.innerWidth, window.innerHeight);
     if (!q) { drawing = false; continue; }
     if (!drawing) { c2d.moveTo(q.x, q.y); drawing = true; }
     else c2d.lineTo(q.x, q.y);
@@ -695,136 +398,199 @@ function strokeCam(points, style, width) {
   c2d.stroke();
 }
 
-/* ------------------------- 盲道 ------------------------- */
+/* ------------------------- 地形回显 ------------------------- */
 
-function drawGroundReveal(R, fade) {
+function revealAlpha(dist, R, fade) {
+  const lead = R - dist;
+  if (lead <= 0) return 0;
+  return Math.min(1, lead / 1.2) * fade;
+}
+
+function drawGroundReveal(R, fade, w, h) {
   const s = scene.getCurrent();
   if (!s) return;
 
-  if (tactileCache.id !== s.id) {
-    tactileCache = { id: s.id, items: buildTactileItems(s) };
-  }
-
-  const limitR = Math.min(R, GROUND_TACTILE_R);
-  const near = tactileCache.items.filter(
-    (it) => Math.hypot(it.cx - player.x, it.cz - player.z) <= limitR
-  );
-
-  const alpha = 0.6 * fade;
-  if (near.length && alpha > 0.01) {
-    c2d.save();
-    c2d.globalCompositeOperation = 'lighter';
-    renderMeshes(near.map((it) => it.mesh), alpha, 0.5, 6);
-    c2d.restore();
+  for (const path of s.tactilePaths || []) {
+    drawStrip(path, GROUND_LOOK.tactile, Math.min(R, GROUND_TACTILE_R), fade, w, h);
   }
 
   for (const tile of s.rects || []) {
-    if (tile.type !== 'grass') continue;
-    drawGrassCells(tile.rect, R, fade);
+    const look = GROUND_LOOK[tile.type];
+    if (!look) continue;
+    drawRectCells(tile.rect, look, R, fade, w, h);
   }
 }
 
-/** 盲道：底板 + 4 条纵向凸棱，按 1 米切段 */
-function buildTactileItems(s) {
-  const items = [];
-  const paths = s.tactilePaths || [];
+function drawStrip(path, look, limitR, fade, w, h) {
+  const pts = path.points || [];
+  if (pts.length < 2) return;
 
-  for (const path of paths) {
-    const pts = path.points || [];
-    if (pts.length < 2) continue;
+  const halfW = (path.width || 1.2) / 2;
 
-    const width = path.width || 1.2;
-    const halfW = width / 2;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const a = pts[i];
+    const b = pts[i + 1];
+    const len = Math.hypot(b.x - a.x, b.z - a.z);
+    if (len < 1e-6) continue;
 
-    for (let i = 0; i < pts.length - 1; i++) {
-      const a = pts[i];
-      const b = pts[i + 1];
-      const dx = b.x - a.x;
-      const dz = b.z - a.z;
-      const len = Math.hypot(dx, dz);
-      if (len < 1e-6) continue;
+    const steps = Math.max(1, Math.round(len / STRIP_STEP));
+    const nx = -(b.z - a.z) / len;
+    const nz = (b.x - a.x) / len;
 
-      const ux = dx / len;
-      const uz = dz / len;
-      const px = -uz;
-      const pz = ux;
+    for (let k = 0; k < steps; k++) {
+      const t0 = k / steps;
+      const t1 = (k + 1) / steps;
+      const x0 = a.x + (b.x - a.x) * t0;
+      const z0 = a.z + (b.z - a.z) * t0;
+      const x1 = a.x + (b.x - a.x) * t1;
+      const z1 = a.z + (b.z - a.z) * t1;
 
-      const segs = Math.max(1, Math.round(len));
-      for (let k = 0; k < segs; k++) {
-        const t0 = k / segs;
-        const t1 = (k + 1) / segs;
-        const cx = a.x + dx * (t0 + t1) / 2;
-        const cz = a.z + dz * (t0 + t1) / 2;
-        const sl = len / segs;
+      const cx = (x0 + x1) / 2;
+      const cz = (z0 + z1) / 2;
+      const dist = Math.hypot(cx - player.x, cz - player.z);
+      if (dist > limitR) continue;
 
-        const v = [
-          [cx - ux * sl / 2 + px * halfW, 0.012, cz - uz * sl / 2 + pz * halfW],
-          [cx + ux * sl / 2 + px * halfW, 0.012, cz + uz * sl / 2 + pz * halfW],
-          [cx + ux * sl / 2 - px * halfW, 0.012, cz + uz * sl / 2 - pz * halfW],
-          [cx - ux * sl / 2 - px * halfW, 0.012, cz - uz * sl / 2 - pz * halfW]
-        ];
+      const near = 1 - dist / Math.max(limitR, 0.001);
+      const alpha = revealAlpha(dist, limitR, fade) * look.alpha * (0.45 + 0.55 * near);
+      if (alpha <= 0.004) continue;
 
-        items.push({
-          cx, cz,
-          mesh: mesh(v, [[0, 1, 2, 3]], MAT.brick)
-        });
-      }
-
-      // 四条凸棱
-      for (let r = 0; r < 4; r++) {
-        const off = -halfW + (r + 0.5) * width / 4;
-        const cx = a.x + dx / 2 + px * off;
-        const cz = a.z + dz / 2 + pz * off;
-
-        items.push({
-          cx, cz,
-          mesh: beamMesh(cx, 0.012, cz, ux, uz, len, 0.055, 0.012, MAT.brick)
-        });
-      }
+      fillGroundQuad([
+        [x0 + nx * halfW, z0 + nz * halfW],
+        [x1 + nx * halfW, z1 + nz * halfW],
+        [x1 - nx * halfW, z1 - nz * halfW],
+        [x0 - nx * halfW, z0 - nz * halfW]
+      ], `rgba(${look.rgb}, ${alpha})`, w, h);
     }
   }
-
-  return items;
 }
 
-function drawGrassCells(rect, R, fade) {
+function drawRectCells(rect, look, R, fade, w, h) {
   const [rx, rz, rw, rh] = rect;
-  const step = 2;
-  const meshes = [];
+  const cols = Math.max(1, Math.ceil(rw / GRID_CELL));
+  const rows = Math.max(1, Math.ceil(rh / GRID_CELL));
+  const cw = rw / cols;
+  const ch = rh / rows;
 
-  for (let x = rx; x < rx + rw; x += step) {
-    for (let z = rz; z < rz + rh; z += step) {
-      const cx = x + step / 2;
-      const cz = z + step / 2;
-      const d = Math.hypot(cx - player.x, cz - player.z);
-      if (d > R) continue;
+  for (let i = 0; i < cols; i++) {
+    for (let j = 0; j < rows; j++) {
+      const x0 = rx + i * cw;
+      const z0 = rz + j * ch;
 
-      const v = [
-        [x, 0.01, z], [x + step, 0.01, z],
-        [x + step, 0.01, z + step], [x, 0.01, z + step]
-      ];
-      meshes.push(mesh(v, [[0, 1, 2, 3]], MAT.foliage));
+      const cx = x0 + cw / 2;
+      const cz = z0 + ch / 2;
+      const dist = Math.hypot(cx - player.x, cz - player.z);
+      if (dist > R + GRID_CELL) continue;
+
+      const alpha = revealAlpha(dist, R, fade) * look.alpha;
+      if (alpha <= 0.004) continue;
+
+      fillGroundQuad([
+        [x0, z0],
+        [x0 + cw, z0],
+        [x0 + cw, z0 + ch],
+        [x0, z0 + ch]
+      ], `rgba(${look.rgb}, ${alpha})`, w, h);
     }
   }
+}
 
-  if (meshes.length === 0) return;
+function fillGroundQuad(worldCorners, style, w, h) {
+  const screen = [];
+  for (const [x, z] of worldCorners) {
+    const c = toCam(x, z);
+    const q = project(c.x, 0, c.z, w, h);
+    if (!q) return;
+    screen.push(q);
+  }
+
+  c2d.beginPath();
+  c2d.moveTo(screen[0].x, screen[0].y);
+  for (let i = 1; i < screen.length; i++) c2d.lineTo(screen[i].x, screen[i].y);
+  c2d.closePath();
+  c2d.fillStyle = style;
+  c2d.fill();
+}
+
+/* ------------------------- 命中显像 ------------------------- */
+
+function drawOutline(now, w, h) {
+  if (!target) return;
+
+  const dist = Math.max(0.3, Math.min(target.dist, CANE_RANGE));
+
+  const ease = dist / CANE_RANGE;
+  const tArrive = (1 - Math.pow(1 - ease, 1 / 2.4)) * RING_MS;
+  const since = now - target.t0 - tArrive;
+
+  if (since < 0 || since > OUTLINE_LIFE) return;
+
+  const fadeIn = Math.min(1, since / 110);
+  const fadeOut = 1 - Math.max(0, (since - 110) / (OUTLINE_LIFE - 110));
+  const alpha = OUTLINE_ALPHA * fadeIn * fadeOut;
+  if (alpha <= 0.01) return;
+
+  const model = buildModel(target);
+  if (!model) return;
 
   c2d.save();
   c2d.globalCompositeOperation = 'lighter';
-  renderMeshes(meshes, 0.5 * fade, 0.5, 8);
+  c2d.lineCap = 'round';
+  c2d.lineJoin = 'round';
+
+  drawGroup(model.strong, 1.8, alpha);
+  drawGroup(model.mid, 1.15, alpha * 0.62);
+  drawGroup(model.soft, 0.9, alpha * 0.34);
+
   c2d.restore();
 }
 
-/* ------------------------- 模型 ------------------------- */
+/**
+ * 按远近分三档画同一组线段。
+ *
+ * 这是"精致感"的关键：远处的线更细更淡、近处更实，
+ * 与真实透视的明暗衰减一致，眼睛会立刻读出"这是空间里的东西"。
+ */
+function drawGroup(segs, width, alpha) {
+  if (!segs || segs.length === 0) return;
 
-function modelFor(t) {
-  const key = t.kind === 'sign' ? 'sign:' + t.sign.id : 'obs:' + t.id;
-  if (modelCache.has(key)) return modelCache.get(key);
+  const w = window.innerWidth;
+  const h = window.innerHeight;
+  const near = [];
+  const mid = [];
+  const far = [];
 
-  const m = buildModel(t);
-  modelCache.set(key, m);
-  return m;
+  for (const [a, b] of segs) {
+    if (!a || !b) continue;
+    const ca = toCam(a[0], a[2]);
+    const cb = toCam(b[0], b[2]);
+    const qa = project(ca.x, a[1], ca.z, w, h);
+    const qb = project(cb.x, b[1], cb.z, w, h);
+    if (!qa || !qb) continue;
+
+    const d = (Math.hypot(ca.x, ca.z) + Math.hypot(cb.x, cb.z)) / 2;
+    (d < 3.5 ? near : d < 6 ? mid : far).push([qa, qb]);
+  }
+
+  strokeBucket(near, width * 1.15, alpha);
+  strokeBucket(mid, width, alpha * 0.72);
+  strokeBucket(far, width * 0.85, alpha * 0.45);
 }
+
+function strokeBucket(list, width, alpha) {
+  if (list.length === 0) return;
+  const a = Math.min(1, alpha);
+
+  c2d.beginPath();
+  for (const [qa, qb] of list) {
+    c2d.moveTo(qa.x, qa.y);
+    c2d.lineTo(qb.x, qb.y);
+  }
+  c2d.strokeStyle = `rgba(186, 231, 255, ${a})`;
+  c2d.lineWidth = width;
+  c2d.stroke();
+}
+
+/* ------------------------- 线框模型 ------------------------- */
 
 function buildModel(target) {
   if (target.kind === 'sign') return signModel(target);
@@ -842,74 +608,122 @@ function buildModel(target) {
   }
 }
 
+/** 水平圆 */
+function circleY(cx, cy, cz, r, n = 18) {
+  const segs = [];
+  let prev = null;
+  for (let i = 0; i <= n; i++) {
+    const a = (i / n) * Math.PI * 2;
+    const p = [cx + Math.cos(a) * r, cy, cz + Math.sin(a) * r];
+    if (prev) segs.push([prev, p]);
+    prev = p;
+  }
+  return segs;
+}
+
+/** 四点闭环 */
+function quad(p1, p2, p3, p4) {
+  return [[p1, p2], [p2, p3], [p3, p4], [p4, p1]];
+}
+
 /* ---- 自行车 ---- */
 
-const WHEEL_R = 0.325;
-
-function bikeModel(cx, cz, yaw) {
+function bikeSegs(cx, cz, yaw) {
   const cos = Math.cos(yaw);
   const sin = Math.sin(yaw);
   const P = (x, y, z) => [cx + x * cos + z * sin, y, cz - x * sin + z * cos];
 
-  const meshes = [];
-  const lines = [];
+  const strong = [];
+  const mid = [];
+  const soft = [];
 
-  // 轮胎
-  for (const zc of [-0.42, 0.42]) {
-    const c = P(0, WHEEL_R, zc);
-    meshes.push(torusMeshZ(c[0], c[1], c[2], WHEEL_R, 0.028, 16, 5, MAT.tire));
+  const R = 0.32;
+  const zRear = -0.42;
+  const zFront = 0.42;
 
-    const hub = P(0, WHEEL_R, zc);
+  for (const zc of [zRear, zFront]) {
+    // 轮圈
+    const rim = [];
+    for (let i = 0; i <= 22; i++) {
+      const a = (i / 22) * Math.PI * 2;
+      rim.push(P(0, R + Math.sin(a) * R, zc + Math.cos(a) * R));
+    }
+    for (let i = 0; i < rim.length - 1; i++) mid.push([rim[i], rim[i + 1]]);
+
+    // 花鼓
+    const hub = [];
+    for (let i = 0; i <= 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      hub.push(P(0, R + Math.sin(a) * 0.035, zc + Math.cos(a) * 0.035));
+    }
+    for (let i = 0; i < hub.length - 1; i++) soft.push([hub[i], hub[i + 1]]);
+
+    // 辐条
+    const hubC = P(0, R, zc);
     for (let i = 0; i < 8; i++) {
       const a = (i / 8) * Math.PI * 2;
-      lines.push([hub, P(0, WHEEL_R + Math.sin(a) * WHEEL_R * 0.92, zc + Math.cos(a) * WHEEL_R * 0.92)]);
+      soft.push([hubC, P(0, R + Math.sin(a) * R * 0.94, zc + Math.cos(a) * R * 0.94)]);
     }
   }
 
-  const rHub = P(0, WHEEL_R, -0.42);
+  const rHub = P(0, R, zRear);
   const bracket = P(0, 0.30, -0.02);
   const seatTop = P(0, 0.74, -0.13);
   const headTop = P(0, 0.80, 0.33);
-  const fHub = P(0, WHEEL_R, 0.42);
+  const fHub = P(0, R, zFront);
 
-  const tube = (p1, p2, r1, r2) => meshes.push(tubeMesh(p1, p2, r1, r2, 6, MAT.metal));
+  strong.push([rHub, seatTop]);
+  strong.push([rHub, bracket]);
+  strong.push([bracket, seatTop]);
+  strong.push([bracket, headTop]);
+  strong.push([seatTop, headTop]);
+  strong.push([headTop, fHub]);
 
-  tube(rHub, seatTop, 0.014, 0.012);
-  tube(rHub, bracket, 0.013, 0.016);
-  tube(bracket, seatTop, 0.016, 0.014);
-  tube(bracket, headTop, 0.018, 0.015);
-  tube(seatTop, headTop, 0.015, 0.014);
-  tube(headTop, fHub, 0.016, 0.012);
+  // 前叉两片
+  soft.push([P(-0.035, 0.80, 0.33), P(-0.035, R, zFront)]);
+  soft.push([P(0.035, 0.80, 0.33), P(0.035, R, zFront)]);
 
-  tube(P(-0.036, 0.80, 0.33), P(-0.036, WHEEL_R, 0.42), 0.008, 0.007);
-  tube(P(0.036, 0.80, 0.33), P(0.036, WHEEL_R, 0.42), 0.008, 0.007);
+  // 车把 + 握把
+  mid.push([P(-0.17, 0.86, 0.36), P(0.17, 0.86, 0.36)]);
+  soft.push([P(-0.17, 0.86, 0.36), P(-0.19, 0.84, 0.30)]);
+  soft.push([P(0.17, 0.86, 0.36), P(0.19, 0.84, 0.30)]);
 
-  tube(P(-0.17, 0.86, 0.36), P(0.17, 0.86, 0.36), 0.012, 0.012);
-  tube(P(-0.17, 0.86, 0.36), P(-0.19, 0.84, 0.30), 0.011, 0.011);
-  tube(P(0.17, 0.86, 0.36), P(0.19, 0.84, 0.30), 0.011, 0.011);
+  // 坐垫
+  mid.push(...quad(
+    P(-0.055, 0.78, -0.18), P(0.055, 0.78, -0.18),
+    P(0.035, 0.775, -0.04), P(-0.035, 0.775, -0.04)
+  ));
 
-  const s = P(0, 0.775, -0.11);
-  meshes.push(boxMesh(s[0], s[1], s[2], 0.10, 0.035, 0.17, MAT.tire));
+  // 牙盘 + 曲柄 + 脚踏
+  const ring = [];
+  for (let i = 0; i <= 14; i++) {
+    const a = (i / 14) * Math.PI * 2;
+    ring.push(P(Math.cos(a) * 0.09, 0.30 + Math.sin(a) * 0.09, -0.02));
+  }
+  for (let i = 0; i < ring.length - 1; i++) soft.push([ring[i], ring[i + 1]]);
+  soft.push([P(0, 0.30, -0.02), P(0.11, 0.24, -0.02)]);
+  soft.push([P(0.11, 0.24, -0.02), P(0.11, 0.24, 0.06)]);
 
-  const ring = P(0.06, 0.30, -0.02);
-  meshes.push(diskMeshY(ring[0], ring[1], ring[2], 0.09, 14, MAT.metal));
-
-  return { meshes, lines };
+  return { strong, mid, soft };
 }
 
 function bikesModel(x, z, rw, rh) {
-  const meshes = [];
-  const lines = [];
-  const cz = z + rh / 2;
+  const strong = [];
+  const mid = [];
+  const soft = [];
 
-  for (let i = 0; i < 3; i++) {
-    const bx = x + (rw * (i + 0.5)) / 3;
-    const one = bikeModel(bx, cz, (i - 1) * 0.09);
-    meshes.push(...one.meshes);
-    lines.push(...one.lines);
+  const cz = z + rh / 2;
+  const count = 3;
+
+  for (let i = 0; i < count; i++) {
+    const bx = x + (rw * (i + 0.5)) / count;
+    const one = bikeSegs(bx, cz, (i - 1) * 0.10);
+    strong.push(...one.strong);
+    mid.push(...one.mid);
+    soft.push(...one.soft);
   }
 
-  return { meshes, lines };
+  return { strong, mid, soft };
 }
 
 /* ---- 告示牌 ---- */
@@ -921,29 +735,49 @@ function signModel(target) {
   const topY = target.topY;
 
   const dir = ((typeof sign.facing === 'number' ? sign.facing : 270) * Math.PI) / 180;
-  const nx = Math.cos(dir);
-  const eastWest = Math.abs(nx) > 0.5;
+  const hw = 0.55;
+  const ax = Math.cos(dir) * hw;
+  const az = Math.sin(dir) * hw;
 
-  const w = 1.1;
-  const h = topY - baseY;
-  const cy = (baseY + topY) / 2;
+  const at = (u, v) => [sx + ax * u, v, sz + az * u];
 
-  const meshes = [];
+  const lb = at(-1, baseY);
+  const rb = at(1, baseY);
+  const lt = at(-1, topY);
+  const rt = at(1, topY);
 
-  meshes.push(boxMesh(
-    sx, cy, sz,
-    eastWest ? 0.05 : w, h, eastWest ? w : 0.05,
-    MAT.panel
+  const strong = [[lb, rb], [lt, rt]];
+  const mid = [[lb, lt], [rb, rt]];
+
+  // 内框
+  const inset = 0.06;
+  mid.push(...quad(
+    at(-0.9, baseY + inset), at(0.9, baseY + inset),
+    at(0.9, topY - inset), at(-0.9, topY - inset)
   ));
 
-  for (const u of [-0.35, 0.35]) {
-    const px = sx + (eastWest ? 0 : u);
-    const pz = sz + (eastWest ? u : 0);
-    meshes.push(tubeMesh([px, 0, pz], [px, baseY, pz], 0.032, 0.028, 8, MAT.post));
-    meshes.push(boxMesh(px, 0.02, pz, 0.14, 0.04, 0.14, MAT.post));
+  const soft = [];
+
+  // 四角铆钉（小十字）
+  for (const u of [-0.94, 0.94]) {
+    for (const v of [baseY + 0.10, topY - 0.10]) {
+      const c = at(u, v);
+      soft.push([[c[0] - ax * 0.015, v, c[2] - az * 0.015], [c[0] + ax * 0.015, v, c[2] + az * 0.015]]);
+    }
   }
 
-  return { meshes, lines: [] };
+  // 两根立杆 + 底板
+  for (const u of [-0.62, 0.62]) {
+    const p = at(u, 0);
+    const q = at(u, baseY);
+    soft.push([p, q]);
+    soft.push([
+      [p[0] - ax * 0.06, 0.01, p[2] - az * 0.06],
+      [p[0] + ax * 0.06, 0.01, p[2] + az * 0.06]
+    ]);
+  }
+
+  return { strong, mid, soft };
 }
 
 /* ---- 路灯 ---- */
@@ -952,16 +786,51 @@ function lampModel(x, z, rw, rh) {
   const cx = x + rw / 2;
   const cz = z + rh / 2;
   const H = 3.4;
+  const rBottom = 0.11;
+  const rTop = 0.075;
 
-  const meshes = [
-    boxMesh(cx, 0.05, cz, 0.34, 0.10, 0.34, MAT.post),
-    tubeMesh([cx, 0.08, cz], [cx, H, cz], 0.105, 0.07, 10, MAT.metal),
-    tubeMesh([cx, H, cz], [cx + 0.62, H + 0.02, cz], 0.05, 0.045, 8, MAT.metal),
-    boxMesh(cx + 0.53, H - 0.06, cz, 0.40, 0.14, 0.24, MAT.metal),
-    boxMesh(cx + 0.53, H - 0.14, cz, 0.34, 0.02, 0.18, MAT.lamp)
-  ];
+  const strong = [];
+  const mid = [];
+  const soft = [];
 
-  return { meshes, lines: [] };
+  // 底座
+  const base = [];
+  for (let i = 0; i <= 4; i++) {
+    const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
+    base.push([cx + Math.cos(a) * 0.20, 0.02, cz + Math.sin(a) * 0.20]);
+  }
+  for (let i = 0; i < base.length - 1; i++) mid.push([base[i], base[i + 1]]);
+
+  // 锥形杆身：四根竖棱
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
+    strong.push([
+      [cx + Math.cos(a) * rBottom, 0.02, cz + Math.sin(a) * rBottom],
+      [cx + Math.cos(a) * rTop, H, cz + Math.sin(a) * rTop]
+    ]);
+  }
+
+  // 挑臂
+  mid.push([[cx, H, cz], [cx + 0.62, H + 0.02, cz]]);
+
+  // 灯头
+  const h1 = [cx + 0.34, H - 0.02, cz - 0.10];
+  const h2 = [cx + 0.72, H - 0.02, cz - 0.10];
+  const h3 = [cx + 0.72, H - 0.02, cz + 0.10];
+  const h4 = [cx + 0.34, H - 0.02, cz + 0.10];
+  mid.push(...quad(h1, h2, h3, h4));
+
+  const b1 = [h1[0], H - 0.20, h1[2]];
+  const b2 = [h2[0], H - 0.20, h2[2]];
+  const b3 = [h3[0], H - 0.20, h3[2]];
+  const b4 = [h4[0], H - 0.20, h4[2]];
+  soft.push(...quad(b1, b2, b3, b4));
+  soft.push([h1, b1]);
+  soft.push([h2, b2]);
+  soft.push([h3, b3]);
+  soft.push([h4, b4]);
+
+  return { strong, mid, soft };
 }
 
 /* ---- 垃圾桶 ---- */
@@ -972,79 +841,143 @@ function binModel(x, z, rw, rh) {
   const r = Math.min(rw, rh) * 0.42;
   const H = 0.86;
 
-  const meshes = [
-    tubeMesh([cx, 0.04, cz], [cx, H, cz], r, r, 14, MAT.metal),
-    torusMeshZ(cx, H, cz, r, 0.02, 14, 4, MAT.metal),
-    torusMeshZ(cx, 0.05, cz, r, 0.02, 14, 4, MAT.metal),
-    diskMeshY(cx, H + 0.02, cz, r * 1.02, 14, MAT.metal)
-  ];
+  const strong = circleY(cx, H, cz, r, 20).concat(circleY(cx, 0.05, cz, r, 20));
+  const mid = circleY(cx, H + 0.06, cz, r * 1.04, 20);
 
-  return { meshes, lines: [] };
+  const soft = [];
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2;
+    soft.push([
+      [cx + Math.cos(a) * r, 0.05, cz + Math.sin(a) * r],
+      [cx + Math.cos(a) * r, H, cz + Math.sin(a) * r]
+    ]);
+  }
+
+  // 盖沿上的把手
+  const gy = H + 0.06;
+  const gz = cz - r * 1.04;
+  soft.push([[cx - 0.10, gy, gz], [cx - 0.10, gy + 0.05, gz]]);
+  soft.push([[cx + 0.10, gy, gz], [cx + 0.10, gy + 0.05, gz]]);
+  soft.push([[cx - 0.10, gy + 0.05, gz], [cx + 0.10, gy + 0.05, gz]]);
+
+  return { strong, mid, soft };
 }
 
 /* ---- 花坛 ---- */
 
 function planterModel(x, z, rw, rh) {
   const H = 0.48;
-  const meshes = [];
+  const strong = [];
+  const mid = [];
+  const soft = [];
 
-  const courses = [
-    { y: 0.08, inset: 0.00, h: 0.16 },
-    { y: 0.24, inset: 0.03, h: 0.16 },
-    { y: 0.40, inset: 0.06, h: 0.14 }
-  ];
+  const loopAt = (inset, y) => quad(
+    [x + inset, y, z + inset],
+    [x + rw - inset, y, z + inset],
+    [x + rw - inset, y, z + rh - inset],
+    [x + inset, y, z + rh - inset]
+  );
 
-  for (const c of courses) {
-    meshes.push(boxMesh(
-      x + rw / 2, c.y, z + rh / 2,
-      rw - c.inset * 2, c.h, rh - c.inset * 2, MAT.stone
-    ));
+  strong.push(...loopAt(0, H));
+  mid.push(...loopAt(0, H * 0.66));
+  mid.push(...loopAt(0.05, H * 0.33));
+  soft.push(...loopAt(0.02, 0.02));
+
+  for (const [px, pz] of [[x, z], [x + rw, z], [x + rw, z + rh], [x, z + rh]]) {
+    soft.push([[px, 0.02, pz], [px, H, pz]]);
   }
 
-  meshes.push(boxMesh(x + rw / 2, H - 0.01, z + rh / 2, rw - 0.2, 0.02, rh - 0.2, MAT.tire));
-
-  for (let i = 0; i < 7; i++) {
-    const a = (i / 7) * Math.PI * 2 + 0.3;
-    const bx = x + rw / 2 + Math.cos(a) * rw * 0.24;
-    const bz = z + rh / 2 + Math.sin(a) * rh * 0.24;
-
-    const v = [
-      [bx - 0.02, H, bz], [bx + 0.02, H, bz],
-      [bx + Math.cos(a) * 0.05 + 0.02, H + 0.38, bz + Math.sin(a) * 0.05],
-      [bx + Math.cos(a) * 0.05 - 0.02, H + 0.38, bz + Math.sin(a) * 0.05]
-    ];
-    meshes.push(mesh(v, [[0, 1, 2, 3]], MAT.foliage));
+  // 草叶：每片两段，带一点弯
+  const cx = x + rw / 2;
+  const cz = z + rh / 2;
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2 + 0.4;
+    const bx = cx + Math.cos(a) * rw * 0.26;
+    const bz = cz + Math.sin(a) * rh * 0.26;
+    const mx = bx + Math.cos(a) * 0.06;
+    const mz = bz + Math.sin(a) * 0.06;
+    soft.push([[bx, H, bz], [mx, H + 0.20, mz]]);
+    soft.push([[mx, H + 0.20, mz], [bx + Math.cos(a) * 0.16, H + 0.42, bz + Math.sin(a) * 0.16]]);
   }
 
-  return { meshes, lines: [] };
+  return { strong, mid, soft };
 }
 
 /* ---- 教学楼外墙 ---- */
 
 function wallModel(x, z, rw, rh) {
   const H = 3.0;
-  const meshes = [];
+  const strong = [];
+  const mid = [];
+  const soft = [];
 
-  meshes.push(boxMesh(x + rw / 2, H / 2, z + rh / 2, rw, H, rh, MAT.concrete));
-  meshes.push(boxMesh(x + rw * 0.5, 1.05, z + rh + 0.02, rw * 0.40, 2.1, 0.06, MAT.tire));
+  const corners = [[x, z], [x + rw, z], [x + rw, z + rh], [x, z + rh]];
 
-  for (const u of [0.16, 0.84]) {
-    meshes.push(boxMesh(x + rw * u, 1.55, z + rh + 0.02, rw * 0.16, 0.8, 0.05, MAT.panel));
+  for (let i = 0; i < 4; i++) {
+    const a = corners[i];
+    const b = corners[(i + 1) % 4];
+    strong.push([[a[0], 0, a[1]], [b[0], 0, b[1]]]);
+    mid.push([[a[0], H, a[1]], [b[0], H, b[1]]]);
+    soft.push([[a[0], 0.02, a[1]], [a[0], H, a[1]]]);
   }
 
-  meshes.push(boxMesh(x + rw / 2, H + 0.06, z + rh / 2, rw + 0.12, 0.12, rh + 0.12, MAT.stone));
+  // 横向分层
+  for (let y = 0.9; y < H; y += 0.9) {
+    for (let i = 0; i < 4; i++) {
+      const a = corners[i];
+      const b = corners[(i + 1) % 4];
+      soft.push([[a[0], y, a[1]], [b[0], y, b[1]]]);
+    }
+  }
 
-  return { meshes, lines: [] };
+  const frontZ = z + rh;
+  const dx0 = x + rw * 0.30;
+  const dx1 = x + rw * 0.70;
+  const doorH = 2.1;
+
+  mid.push([[dx0, 0, frontZ], [dx0, doorH, frontZ]]);
+  mid.push([[dx1, 0, frontZ], [dx1, doorH, frontZ]]);
+  mid.push([[dx0, doorH, frontZ], [dx1, doorH, frontZ]]);
+  soft.push([[dx0 + 0.06, 0, frontZ], [dx0 + 0.06, doorH - 0.06, frontZ]]);
+  soft.push([[dx1 - 0.06, 0, frontZ], [dx1 - 0.06, doorH - 0.06, frontZ]]);
+
+  for (const [u0, u1] of [[0.08, 0.24], [0.76, 0.92]]) {
+    const wx0 = x + rw * u0;
+    const wx1 = x + rw * u1;
+    const wy0 = 1.15;
+    const wy1 = 1.95;
+
+    mid.push([[wx0, wy0, frontZ], [wx1, wy0, frontZ]]);
+    mid.push([[wx1, wy0, frontZ], [wx1, wy1, frontZ]]);
+    mid.push([[wx1, wy1, frontZ], [wx0, wy1, frontZ]]);
+    mid.push([[wx0, wy1, frontZ], [wx0, wy0, frontZ]]);
+
+    soft.push([[(wx0 + wx1) / 2, wy0, frontZ], [(wx0 + wx1) / 2, wy1, frontZ]]);
+    soft.push([[wx0, (wy0 + wy1) / 2, frontZ], [wx1, (wy0 + wy1) / 2, frontZ]]);
+  }
+
+  return { strong, mid, soft };
 }
 
-/* ---- 兜底 ---- */
+/* ---- 兜底盒子 ---- */
 
 function boxModel(rect, baseY, topY) {
   const [x, z, rw, rh] = rect;
-  return {
-    meshes: [boxMesh(x + rw / 2, (baseY + topY) / 2, z + rh / 2, rw, topY - baseY, rh, MAT.stone)],
-    lines: []
-  };
+  const corners = [[x, z], [x + rw, z], [x + rw, z + rh], [x, z + rh]];
+
+  const strong = [];
+  const mid = [];
+  const soft = [];
+
+  for (let i = 0; i < 4; i++) {
+    const a = corners[i];
+    const b = corners[(i + 1) % 4];
+    strong.push([[a[0], baseY, a[1]], [b[0], baseY, b[1]]]);
+    mid.push([[a[0], topY, a[1]], [b[0], topY, b[1]]]);
+    soft.push([[a[0], baseY, a[1]], [a[0], topY, a[1]]]);
+  }
+
+  return { strong, mid, soft };
 }
 
 export default { init };
