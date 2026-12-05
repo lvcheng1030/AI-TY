@@ -191,13 +191,10 @@ function drawWave(now, w, h) {
 
   const rgb = '150, 210, 255';
 
-  // ① 地面上的那一圈（半球与地面的交线）
-  const ground = [];
-  for (let i = 0; i <= 180; i++) {
-    const a = (i / 180) * Math.PI * 2;
-    ground.push([R * Math.sin(a), 0, R * Math.cos(a)]);
-  }
-  stroke3D(ground, w, h, `rgba(${rgb}, ${alpha})`, 1.6);
+  // ① 地面主环：带辉光，整圈一次描完
+  drawGroundRing(R, alpha, w, h, 1.8, true);
+  // 尾环：略小一圈，让这层波有厚度，而不是一条线
+  drawGroundRing(R * 0.93, alpha * 0.45, w, h, 1.1, false);
 
   // ② 三条经线：从地面升起来一小段，给轮廓一个"厚度"
   for (const theta of MERIDIAN_ANGLES) {
@@ -214,6 +211,61 @@ function drawWave(now, w, h) {
     }
     stroke3D(pts, w, h, `rgba(${rgb}, ${alpha * 0.55})`, 1.2);
   }
+}
+
+/**
+ * 地面环。
+ *
+ * 两个细节让它不像"屏幕上画了个圆"：
+ *   1. 整圈加一层辉光（shadowBlur）—— 一根 1px 的线看起来像制图
+ *   2. 近侧那半圈单独提亮 —— 波是从脚边推出去的，越远越融进黑暗
+ */
+function drawGroundRing(R, alpha, w, h, width, glow) {
+  const N = 120;
+
+  c2d.save();
+  c2d.lineCap = 'round';
+
+  c2d.beginPath();
+  let started = false;
+  for (let i = 0; i <= N; i++) {
+    const a = (i / N) * Math.PI * 2;
+    const q = project(R * Math.sin(a), 0, R * Math.cos(a), w, h);
+    if (!q) { started = false; continue; }
+    if (!started) { c2d.moveTo(q.x, q.y); started = true; }
+    else c2d.lineTo(q.x, q.y);
+  }
+
+  if (glow) {
+    c2d.shadowColor = 'rgba(120, 200, 255, 0.55)';
+    c2d.shadowBlur = 8;
+  }
+  c2d.strokeStyle = `rgba(150, 210, 255, ${alpha})`;
+  c2d.lineWidth = width;
+  c2d.stroke();
+  c2d.restore();
+
+  // 近侧提亮
+  c2d.save();
+  c2d.lineCap = 'round';
+  c2d.lineWidth = width;
+  for (let i = 0; i < N; i++) {
+    const a0 = (i / N) * Math.PI * 2;
+    const a1 = ((i + 1) / N) * Math.PI * 2;
+    const zMid = (R * Math.cos(a0) + R * Math.cos(a1)) / 2;
+    if (zMid > R * 0.45) continue;                 // 只看近侧
+
+    const p0 = project(R * Math.sin(a0), 0, R * Math.cos(a0), w, h);
+    const p1 = project(R * Math.sin(a1), 0, R * Math.cos(a1), w, h);
+    if (!p0 || !p1) continue;
+
+    c2d.beginPath();
+    c2d.moveTo(p0.x, p0.y);
+    c2d.lineTo(p1.x, p1.y);
+    c2d.strokeStyle = `rgba(185, 228, 255, ${Math.min(0.85, alpha * 2.4)})`;
+    c2d.stroke();
+  }
+  c2d.restore();
 }
 
 /**
@@ -246,28 +298,40 @@ function drawOutline(now, w, h) {
     : p.bearing === 'right' ? Math.PI / 6
       : 0;
 
+  // 轮廓的上下沿来自探测结果：障碍物贴地（0~1m），
+  // 告示牌是浮在 0.85~1.62m 的牌面 —— 所以敲到牌子时轮廓在胸口高度
+  const baseY = Number.isFinite(p.base) ? p.base : 0;
+  const topY = Number.isFinite(p.top) ? p.top : OUTLINE_HEIGHT;
+
   const a0 = center - OUTLINE_SPAN / 2;
   const a1 = center + OUTLINE_SPAN / 2;
   const base = `rgba(175, 225, 255, ${alpha})`;
   const faint = `rgba(175, 225, 255, ${alpha * 0.4})`;
 
-  // 底边：贴地的一道弧
+  // 下沿
   const bottom = [];
   for (let i = 0; i <= 12; i++) {
     const a = a0 + (a1 - a0) * (i / 12);
-    bottom.push([dist * Math.sin(a), 0, dist * Math.cos(a)]);
+    bottom.push([dist * Math.sin(a), baseY, dist * Math.cos(a)]);
   }
   stroke3D(bottom, w, h, base, 1.8);
 
-  // 顶边：抬高 OUTLINE_HEIGHT，形成"墙"的上沿
-  const top = bottom.map(([x, , z]) => [x, OUTLINE_HEIGHT, z]);
+  // 上沿
+  const top = bottom.map(([x, , z]) => [x, topY, z]);
   stroke3D(top, w, h, faint, 1.2);
 
   // 两条竖边，把轮廓闭合起来
   for (const a of [a0, a1]) {
     const x = dist * Math.sin(a);
     const z = dist * Math.cos(a);
-    stroke3D([[x, 0, z], [x, OUTLINE_HEIGHT, z]], w, h, base, 1.2);
+    stroke3D([[x, baseY, z], [x, topY, z]], w, h, base, 1.2);
+  }
+
+  // 告示牌是立杆撑起来的：补一根很淡的杆，解释它为什么浮在半空
+  if (p.kind === 'sign' && baseY > 0.1) {
+    const cx = dist * Math.sin(center);
+    const cz = dist * Math.cos(center);
+    stroke3D([[cx, 0, cz], [cx, baseY, cz]], w, h, `rgba(175, 225, 255, ${alpha * 0.28})`, 1);
   }
 }
 
