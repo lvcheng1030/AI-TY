@@ -482,6 +482,8 @@ export function caneProbe(from) {
     distance,
     surface: hit ? (raw.surface ?? null) : null,
     obstacleId: hit ? (raw.obstacleId ?? null) : null,
+    // 这一次敲击是否请求了显像（F 键）。视觉层据此决定要不要消耗一点注意力。
+    visual: !!from.visual,
     // 敲到的是什么：障碍物贴地，告示牌是浮在 0.85~1.6 米的牌面。
     // 视觉层（sonar.js）靠这两个值决定轮廓画在哪一仰角上。
     kind: hit ? (raw.kind ?? 'obstacle') : null,
@@ -608,7 +610,7 @@ export function playSfx(name, { gain = 0.6 } = {}) {
 function subscribeEvents() {
   // 敲杖请求（来自 T2 的键盘或语音）
   bus.on(EVENTS.CANE_REQUEST, (p) => {
-    if (p) caneProbe({ x: p.x, z: p.z, heading: p.heading });
+    if (p) caneProbe({ x: p.x, z: p.z, heading: p.heading, visual: !!p.visual });
   });
 
   // 路面变化 → 换脚步音色
