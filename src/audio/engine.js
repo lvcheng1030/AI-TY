@@ -50,6 +50,8 @@ let master = null;
 let clickBuf = null;
 const irCache = new Map();
 let started = false;
+/** 素材预加载的 Promise，供 whenMaterialsReady() 返回 */
+let materialsPromise = null;
 
 /** 活跃声源：id -> { src, panner, gain, meta } */
 const sources = new Map();
@@ -113,10 +115,27 @@ export function init() {
   subscribeEvents();
   started = true;
 
-  // 素材异步预加载，不阻塞启动
-  materials.preload(ctx).catch(() => {});
+  // 素材异步预加载，不阻塞启动。
+  // 但【建环境声源时必须等它】—— 否则 getBuffer 拿不到数据，
+  // createSource 会退化成 220Hz 合成嗡鸣，玩家听到的是"没有车流"，
+  // 而车流恰恰是这个场景唯一的方向参照。见 whenMaterialsReady()。
+  materialsPromise = materials.preload(ctx).catch((err) => {
+    console.warn('[T1] 素材预加载异常：', err);
+    return { loaded: [], missing: [] };
+  });
 
   return { ok: true, sampleRate: ctx.sampleRate, state: ctx.state };
+}
+
+/**
+ * 素材预加载完成的 Promise。
+ *
+ * 调用方（main.js）必须在建环境声源前 await 它，
+ * 否则会拿到合成兜底音而不是真实素材。
+ * @returns {Promise<{loaded:string[], missing:string[]}>}
+ */
+export function whenMaterialsReady() {
+  return materialsPromise || Promise.resolve({ loaded: [], missing: [] });
 }
 
 export function isReady() {
