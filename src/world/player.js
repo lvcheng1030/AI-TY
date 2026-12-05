@@ -278,10 +278,19 @@ function bindKeyboard() {
       e.preventDefault();
       return;
     }
-    // 空格 = 敲杖。这里只发"请求"，由 T1 的音频引擎负责发声与探测。
+    // 空格 = 普通敲杖（纯听觉）。
+    // F    = 带显像的敲杖，消耗一点注意力（见 src/ui/sonar.js 的资源规则）。
+    //        两种敲杖声音完全一样，区别只在于要不要用掉一次"看见"的机会。
     if (e.code === 'Space') {
       e.preventDefault();
       emit(EVENTS.CANE_REQUEST, { x: state.x, z: state.z, heading: state.heading });
+      return;
+    }
+    if (e.code === 'KeyF') {
+      e.preventDefault();
+      emit(EVENTS.CANE_REQUEST, {
+        x: state.x, z: state.z, heading: state.heading, visual: true
+      });
     }
   };
 
