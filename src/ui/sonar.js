@@ -21,6 +21,7 @@ const BUILD = 'sonar-v8 WebGL';
 /* ------------------------- 参数 ------------------------- */
 
 const CAM_HEIGHT = 1.6;
+const CAM_PITCH = (12 * Math.PI) / 180;
 const FOV_DEG = 62;
 
 const CANE_RANGE = 5.5;
@@ -224,12 +225,94 @@ function draw(now) {
 
 /* ------------------------- 声波 ------------------------- */
 
+/** 近平面：比这更近的点投影会飞到无穷远 */
+const NEAR_Z = 0.35;
+
+/**
+ * 玩家相对坐标 (x, y, z) → 相机空间。
+ *
+ * 关键：眼睛在 1.6 米高、俯 12°，所以地面是 y = 0 的世界坐标，
+ * 对应相机空间的 y = -1.6 再俯仰一次。
+ * 之前把地面点直接当成相机空间的 y = 0，等于把圆环画在眼平高度上，
+ * 投影出来就是屏幕正中间的一条横线。
+ */
+function toCamPoint(x, y, z) {
+  const dy = y - CAM_HEIGHT;
+  const cp = Math.cos(CAM_PITCH);
+  const sp = Math.sin(CAM_PITCH);
+  return {
+    x,
+    y: dy * cp + z * sp,
+    z: -dy * sp + z * cp
+  };
+}
+
 function projectCam(c) {
-  if (c.z <= 0.1) return null;
+  if (c.z <= NEAR_Z) return null;
   const w = window.innerWidth;
   const h = window.innerHeight;
   const f = (h / 2) / Math.tan((FOV_DEG * Math.PI) / 180 / 2);
   return { x: w / 2 + (f * c.x) / c.z, y: h / 2 - (f * c.y) / c.z };
+}
+
+/**
+ * 把一条二维线段裁到画布内（Liang–Barsky）。
+ *
+ * 这是"屏幕中间一条蓝横线"的根治手段之一：
+ * 地面圆环从相机两侧掠过时，端点会投影到极远的地方，
+ * 两个端点都在视口外时直接连线，就会横贯整个屏幕。
+ * 裁剪之后，这种线段根本不会落笔。
+ */
+function clipToScreen(x0, y0, x1, y1, w, h) {
+  let t0 = 0;
+  let t1 = 1;
+  const dx = x1 - x0;
+  const dy = y1 - y0;
+
+  const p = [-dx, dx, -dy, dy];
+  const q = [x0, w - x0, y0, h - y0];
+
+  for (let i = 0; i < 4; i++) {
+    if (p[i] === 0) {
+      if (q[i] < 0) return null;
+    } else {
+      const r = q[i] / p[i];
+      if (p[i] < 0) {
+        if (r > t1) return null;
+        if (r > t0) t0 = r;
+      } else {
+        if (r < t0) return null;
+        if (r < t1) t1 = r;
+      }
+    }
+  }
+
+  return {
+    x0: x0 + t0 * dx,
+    y0: y0 + t0 * dy,
+    x1: x0 + t1 * dx,
+    y1: y0 + t1 * dy
+  };
+}
+
+/** 投影 + 近平面剔除 + 屏幕裁剪，返回可画的线段 */
+function projectPolyline(points, w, h) {
+  const segs = [];
+
+  for (let i = 0; i < points.length - 1; i++) {
+    const a = points[i];
+    const b = points[i + 1];
+    if (a.z <= NEAR_Z || b.z <= NEAR_Z) continue;
+
+    const qa = projectCam(a);
+    const qb = projectCam(b);
+    if (!qa || !qb) continue;
+
+    const s = clipToScreen(qa.x, qa.y, qb.x, qb.y, w, h);
+    if (s) segs.push(s);
+  }
+
+  return segs;
 }
 
 function drawWave(now, w, h) {
@@ -256,13 +339,13 @@ function drawWave(now, w, h) {
       const f = i / MERIDIAN_STEPS;
       const phi = Math.PI / 2 - (Math.PI / 2 - MERIDIAN_PHI_MIN) * f;
       const rho = R * Math.sin(phi);
-      pts.push([
+      pts.push(toCamPoint(
         rho * Math.sin(theta),
         R * Math.cos(phi) * HEIGHT_SCALE,
         rho * Math.cos(theta)
-      ]);
+      ));
     }
-    strokeCam(pts, `rgba(150, 210, 255, ${alpha * 0.5})`, 1.1);
+    strokeCam(pts, `rgba(150, 210, 255, ${alpha * 0.5})`, 1.1, w, h);
   }
 
   c2d.restore();
@@ -271,64 +354,102 @@ function drawWave(now, w, h) {
 function drawGroundRing(R, alpha, w, h, width, glow) {
   const N = 140;
 
-  c2d.save();
-  c2d.lineCap = 'round';
-
-  c2d.beginPath();
-  let started = false;
+  const pts = [];
   for (let i = 0; i <= N; i++) {
     const a = (i / N) * Math.PI * 2;
-    const q = projectCam({ x: R * Math.sin(a), y: 0, z: R * Math.cos(a) });
-    if (!q) { started = false; continue; }
-    if (!started) { c2d.moveTo(q.x, q.y); started = true; }
-    else c2d.lineTo(q.x, q.y);
+    pts.push(toCamPoint(R * Math.sin(a), 0, R * Math.cos(a)));
   }
 
-  if (glow) {
-    c2d.shadowColor = 'rgba(110, 195, 255, 0.7)';
-    c2d.shadowBlur = 10;
-  }
-  c2d.strokeStyle = `rgba(160, 215, 255, ${alpha})`;
-  c2d.lineWidth = width;
-  c2d.stroke();
-  c2d.restore();
+  // 按远近分三档：远端（贴着地平线的那一段）几乎不画，
+  // 否则椭圆的顶边会在屏幕中间连成一条横线。
+  const bands = [[], [], []];
+  for (let i = 0; i < N; i++) {
+    const a = pts[i];
+    const b = pts[i + 1];
+    if (a.z <= NEAR_Z || b.z <= NEAR_Z) continue;
 
+    const qa = projectCam(a);
+    const qb = projectCam(b);
+    if (!qa || !qb) continue;
+
+    const s = clipToScreen(qa.x, qa.y, qb.x, qb.y, w, h);
+    if (!s) continue;
+
+    const zMid = (a.z + b.z) / 2;
+    bands[zMid < 1.6 ? 0 : zMid < 3.4 ? 1 : 2].push(s);
+  }
+
+  const MUL = [1.0, 0.42, 0.14];
+
+  for (let bi = 0; bi < 3; bi++) {
+    const list = bands[bi];
+    if (list.length === 0) continue;
+
+    c2d.save();
+    c2d.lineCap = 'round';
+
+    c2d.beginPath();
+    for (const s of list) {
+      c2d.moveTo(s.x0, s.y0);
+      c2d.lineTo(s.x1, s.y1);
+    }
+
+    if (glow && bi === 0) {
+      c2d.shadowColor = 'rgba(110, 195, 255, 0.7)';
+      c2d.shadowBlur = 10;
+    }
+
+    c2d.strokeStyle = `rgba(160, 215, 255, ${alpha * MUL[bi]})`;
+    c2d.lineWidth = width * (bi === 0 ? 1 : 0.8);
+    c2d.stroke();
+    c2d.restore();
+  }
+
+  // 靠近脚下的一段再提一点亮度
   c2d.save();
   c2d.lineCap = 'round';
   c2d.lineWidth = width;
+  c2d.strokeStyle = `rgba(195, 232, 255, ${Math.min(0.8, alpha * 2.2)})`;
+  c2d.beginPath();
+
   for (let i = 0; i < N; i++) {
     const a0 = (i / N) * Math.PI * 2;
     const a1 = ((i + 1) / N) * Math.PI * 2;
-    const zMid = (R * Math.cos(a0) + R * Math.cos(a1)) / 2;
-    if (zMid > R * 0.45) continue;
 
-    const p0 = projectCam({ x: R * Math.sin(a0), y: 0, z: R * Math.cos(a0) });
-    const p1 = projectCam({ x: R * Math.sin(a1), y: 0, z: R * Math.cos(a1) });
-    if (!p0 || !p1) continue;
+    const c0 = toCamPoint(R * Math.sin(a0), 0, R * Math.cos(a0));
+    const c1 = toCamPoint(R * Math.sin(a1), 0, R * Math.cos(a1));
+    if (c0.z <= NEAR_Z || c1.z <= NEAR_Z) continue;
+    if (c0.z > 1.6 && c1.z > 1.6) continue;
 
-    c2d.beginPath();
-    c2d.moveTo(p0.x, p0.y);
-    c2d.lineTo(p1.x, p1.y);
-    c2d.strokeStyle = `rgba(195, 232, 255, ${Math.min(0.8, alpha * 2.2)})`;
-    c2d.stroke();
+    const q0 = projectCam(c0);
+    const q1 = projectCam(c1);
+    if (!q0 || !q1) continue;
+
+    const s = clipToScreen(q0.x, q0.y, q1.x, q1.y, w, h);
+    if (!s) continue;
+
+    c2d.moveTo(s.x0, s.y0);
+    c2d.lineTo(s.x1, s.y1);
   }
+
+  c2d.stroke();
   c2d.restore();
 }
 
-function strokeCam(points, style, width) {
+function strokeCam(points, style, width, w, h) {
+  const segs = projectPolyline(points, w, h);
+  if (segs.length === 0) return;
+
   c2d.beginPath();
+  for (const s of segs) {
+    c2d.moveTo(s.x0, s.y0);
+    c2d.lineTo(s.x1, s.y1);
+  }
+
   c2d.strokeStyle = style;
   c2d.lineWidth = width;
   c2d.lineCap = 'round';
   c2d.lineJoin = 'round';
-
-  let drawing = false;
-  for (const p of points) {
-    const q = projectCam(p);
-    if (!q) { drawing = false; continue; }
-    if (!drawing) { c2d.moveTo(q.x, q.y); drawing = true; }
-    else c2d.lineTo(q.x, q.y);
-  }
   c2d.stroke();
 }
 
