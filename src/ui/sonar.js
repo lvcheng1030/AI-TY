@@ -21,7 +21,30 @@ import { EVENTS } from '../core/contracts.js';
 import * as scene from '../world/scene.js';
 
 /** 版本标记：控制台会打出来，用来确认浏览器跑的是不是最新代码 */
-const BUILD = 'sonar-v4 世界锚定';
+const BUILD = 'sonar-v5 双版本';
+
+/**
+ * 运行模式（由 URL 参数决定）：
+ *
+ *   （默认）       player      玩家版：屏幕全黑。只有连续失败时才临时给 20 秒视觉扶手
+ *   ?spectator=1   spectator   观众版：全程可见，给评委/旁观看"游戏里在发生什么"
+ *   ?visual=1      always      调试：强制常开（等同于观众版）
+ *   ?visual=0      off         强制关闭
+ *
+ * 为什么分成两版：这个作品的立意是"看不见"，但评委需要一个能看懂的窗口。
+ * 把"看得见的"放到第二块屏上，两边的需求就不冲突了。
+ */
+const MODE = (() => {
+  if (typeof location === 'undefined') return 'off';
+  const q = new URLSearchParams(location.search);
+  if (q.get('spectator') === '1') return 'spectator';
+  if (q.get('visual') === '0') return 'off';
+  if (q.get('visual') === '1') return 'always';
+  return 'player';
+})();
+
+/** 扶手时长：新手连续失败后，视觉辅助临时出现这么久 */
+const ASSIST_MS = 20000;
 
 /* ------------------------- 参数 ------------------------- */
 
@@ -73,6 +96,9 @@ let probe = null;     // 最近一次探测结果
 let target = null;    // 命中物体的世界几何 { kind, base, top, geo, dist, t0 }
 let lastAt = 0;
 
+/** 扶手到期时间（performance.now 基准）。玩家版里，未到期才会显示视觉 */
+let assistUntil = 0;
+
 /** 玩家世界坐标与朝向：把场景坐标换算到相机空间时要用 */
 const player = { x: 0, z: 0, heading: 0 };
 
@@ -116,7 +142,37 @@ export function init() {
     if (typeof p.heading === 'number') player.heading = p.heading;
   });
 
-  console.info('[sonar] 已启用：' + BUILD);
+  // ---- 扶手：连续失败才给，不给设置项 ----
+  // 熟练玩家永远碰不到这两条路径；新手不会卡死在原地。
+  const blockHits = new Map();
+  let deviationHits = 0;
+
+  bus.on(EVENTS.PLAYER_BLOCKED, (p) => {
+    if (MODE !== 'player' || !p || !p.obstacleId) return;
+    const n = (blockHits.get(p.obstacleId) || 0) + 1;
+    blockHits.set(p.obstacleId, n);
+    if (n >= 2) {
+      grantAssist('连续撞到 ' + p.obstacleId);
+      blockHits.clear();
+    }
+  });
+
+  bus.on(EVENTS.ASSIST, (p) => {
+    if (MODE !== 'player' || !p || p.reason !== 'deviation') return;
+    deviationHits += 1;
+    if (deviationHits >= 2) {
+      grantAssist('连续偏离盲道');
+      deviationHits = 0;
+    }
+  });
+
+  console.info(`[sonar] 已启用：${BUILD}，模式=${MODE}`);
+}
+
+function grantAssist(why) {
+  assistUntil = performance.now() + ASSIST_MS;
+  console.info(`[sonar] 临时扶手 ${ASSIST_MS / 1000} 秒：${why}`);
+  requestDraw();
 }
 
 function resize() {
@@ -221,11 +277,15 @@ function requestDraw() {
 
 function loop() {
   const now = performance.now();
-  const alive = now - lastAt < RING_MS + OUTLINE_LIFE + 140;
+
+  // 观众版 / 扶手期：只要还有目标，就一直画（否则轮廓一闪就没了，看不清）
+  const persistent = MODE === 'spectator' || MODE === 'always' || now < assistUntil;
+  const waveAlive = wave && now - wave.t0 < RING_MS + 60;
+  const keep = shouldRender() && (waveAlive || (persistent && target));
 
   draw(now);
 
-  if (alive) {
+  if (keep) {
     rafId = requestAnimationFrame(loop);
   } else {
     rafId = 0;
@@ -235,10 +295,19 @@ function loop() {
   }
 }
 
+/** 这一帧该不该画出任何东西 */
+function shouldRender() {
+  if (MODE === 'off') return false;
+  if (MODE === 'spectator' || MODE === 'always') return true;
+  return performance.now() < assistUntil;   // 玩家版：只有扶手期
+}
+
 function draw(now) {
   const w = window.innerWidth;
   const h = window.innerHeight;
   c2d.clearRect(0, 0, w, h);
+
+  if (!shouldRender()) return;
 
   if (wave) drawWave(now, w, h);
   drawOutline(now, w, h);
@@ -476,18 +545,26 @@ function drawOutline(now, w, h) {
   const tArrive = (1 - Math.pow(1 - ease, 1 / 2.4)) * RING_MS;
   const since = now - target.t0 - tArrive;
 
-  if (since < 0 || since > OUTLINE_LIFE) return;
+  let alpha = 0;
+  if (since >= 0 && since <= OUTLINE_LIFE) {
+    const fadeIn = Math.min(1, since / 120);
+    const fadeOut = 1 - Math.max(0, (since - 120) / (OUTLINE_LIFE - 120));
+    alpha = OUTLINE_ALPHA * fadeIn * fadeOut;
+  }
 
-  const fadeIn = Math.min(1, since / 120);
-  const fadeOut = 1 - Math.max(0, (since - 120) / (OUTLINE_LIFE - 120));
-  const alpha = OUTLINE_ALPHA * fadeIn * fadeOut;
+  // 观众版与扶手期：轮廓不熄灭，留一个会呼吸的淡底。
+  // 这两版的用途不同：观众版是给评委看"那边有什么"，
+  // 扶手期是给卡住的人一点参照 —— 都不是给熟练玩家的常驻 HUD。
+  const persistent = MODE === 'spectator' || MODE === 'always' || now < assistUntil;
+  if (persistent) alpha = Math.max(alpha, 0.15 + 0.035 * Math.sin(now / 430));
+
   if (alpha <= 0.01) return;
-
-  c2d.save();
-  c2d.globalCompositeOperation = 'lighter';
 
   const model = buildModel(target);
   if (!model) return;
+
+  c2d.save();
+  c2d.globalCompositeOperation = 'lighter';
 
   strokeSegments(model.strong, C_STRONG(alpha), 1.7);
   strokeSegments(model.mid, C_MID(alpha), 1.15);
