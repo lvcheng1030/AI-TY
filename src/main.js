@@ -30,7 +30,7 @@ import * as voice from './speech/voice.js';
 // —— T6 界面与无障碍 ——
 import * as screens from './ui/screens.js';
 import * as a11y from './ui/a11y.js';
-import * as minimap from './ui/minimap.js';
+import * as sonar from './ui/sonar.js';
 // —— T7 任务与单局 ——
 import * as tasks from './game/tasks.js';
 import * as session from './game/session.js';
@@ -49,8 +49,9 @@ function boot() {
   screens.init();
   a11y.init();
 
-  // 1.5) 敲杖小地图：视觉辅助层，默认隐藏，敲杖时才短暂出现
-  minimap.init();
+  // 1.5) 敲杖声波：敲一下才荡开一圈光，命中的东西浮出一小段轮廓。
+  //      刻意做得很淡 —— 这是给旁观者看的回显，不是给玩家用的雷达。
+  sonar.init();
 
   // 2) 单局与任务状态
   session.init();
