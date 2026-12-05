@@ -469,6 +469,11 @@ export function caneProbe(from) {
     distance,
     surface: hit ? (raw.surface ?? null) : null,
     obstacleId: hit ? (raw.obstacleId ?? null) : null,
+    // 敲到的是什么：障碍物贴地，告示牌是浮在 0.85~1.6 米的牌面。
+    // 视觉层（sonar.js）靠这两个值决定轮廓画在哪一仰角上。
+    kind: hit ? (raw.kind ?? 'obstacle') : null,
+    base: hit ? (raw.base ?? 0) : 0,
+    top: hit ? (raw.top ?? 1) : 0,
     bearing: hit ? bearingLabel(raw) : null,
     band: hit ? distanceToBand(distance) : null,
     delay,
