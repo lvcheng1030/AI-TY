@@ -30,7 +30,7 @@
  *   以上在隐藏关卡结束（或刷新）前不会恢复。
  */
 
-import { bus } from '../core/bus.js';
+import { bus, emit } from '../core/bus.js';
 import { EVENTS } from '../core/contracts.js';
 import * as player from '../world/player.js';
 import * as scene from '../world/scene.js';
@@ -77,6 +77,23 @@ let grewTime = 0;
 let silenceT = 0;
 let chaosT = 0;
 
+/** 恐怖地图（content/scene_horror.json）与触发参数 */
+let horrorScene = null;
+let horrorSceneReq = null;
+let prevScene = null;    // 进入前的那张地图（scene1 / scene2）的 json
+let crashWalk = CRASH_WALK;
+let crashTime = CRASH_TIME;
+
+/** 预取恐怖地图 JSON（进入前就备好，切换时零等待） */
+function preloadHorrorScene() {
+  if (horrorSceneReq) return horrorSceneReq;
+  horrorSceneReq = fetch('./content/scene_horror.json', { cache: 'no-cache' })
+    .then((r) => (r.ok ? r.json() : null))
+    .then((j) => { if (j) horrorScene = j; return j; })
+    .catch((err) => { console.warn('[horror] 恐怖地图载入失败：', err.message); return null; });
+  return horrorSceneReq;
+}
+
 /* ------------------------- 初始化 ------------------------- */
 
 export function init() {
@@ -88,6 +105,8 @@ export function init() {
   bus.on(EVENTS.CANE_PROBE, onProbe);
   bus.on(EVENTS.SESSION_START, reset);
   bus.on(EVENTS.SESSION_END, () => { if (phase !== STATE.IDLE) reset(); });
+
+  preloadHorrorScene();
 
   console.info('[horror] 隐藏关卡已就位（正常流程中可触发）');
 }
@@ -103,7 +122,10 @@ export function update(dt, p) {
   if (!p) return;
 
   if (phase === STATE.IDLE) {
-    if (inPortal(p)) enter(p);
+    if (inPortal(p)) {
+      if (horrorScene) enter(p);
+      else preloadHorrorScene();   // 地图还没到，下一帧再进
+    }
     return;
   }
 
@@ -114,10 +136,10 @@ export function update(dt, p) {
     lastPos.z = p.z;
     grewTime += dt;
 
-    const level = Math.min(1, Math.max(grew / CRASH_WALK, grewTime / CRASH_TIME));
+    const level = Math.min(1, Math.max(grew / crashWalk, grewTime / crashTime));
     setDroneLevel(level);
 
-    if (grew >= CRASH_WALK || grewTime >= CRASH_TIME) triggerCrash(p);
+    if (grew >= crashWalk || grewTime >= crashTime) triggerCrash(p);
     return;
   }
 
@@ -178,8 +200,6 @@ function onProbe() {
 
 function enter(p) {
   phase = STATE.GROW;
-  entry = { x: p.x, z: p.z };
-  lastPos = { x: p.x, z: p.z };
   grew = 0;
   grewTime = 0;
 
@@ -189,8 +209,38 @@ function enter(p) {
   try { traffic.reset(); } catch (_) {}
   try { audio.stopAmbience(); } catch (_) {}
 
+  // —— 无缝切到恐怖地图「西门外 · 十字路口」——
+  // 不刷新页面、不换场景类型，只是 scene.load 另一份 JSON
+  const from = scene.getCurrent();
+  prevScene = from ? from.json : null;
+
+  let parsed = null;
+  try { parsed = scene.load(horrorScene); } catch (_) { parsed = null; }
+
+  if (parsed) {
+    emit(EVENTS.SCENE_LOADED, { sceneId: parsed.id, title: parsed.title });
+
+    const st = parsed.start || { x: 0, z: 0, heading: 0 };
+    player.teleport(st.x, st.z, st.heading || 0);
+    entry = { x: st.x, z: st.z };
+    lastPos = { x: st.x, z: st.z };
+
+    const hc = horrorScene.horror || {};
+    crashWalk = Number.isFinite(hc.crashWalk) ? hc.crashWalk : CRASH_WALK;
+    crashTime = Number.isFinite(hc.crashTime) ? hc.crashTime : CRASH_TIME;
+
+    // 新地图的环境声（车流 / 风）；撞车时会被一并掐掉
+    try { audio.playAmbience(parsed.emitters || []); } catch (_) {}
+  } else {
+    // 地图载不出来：留在原地把演出走完
+    entry = { x: p.x, z: p.z };
+    lastPos = { x: p.x, z: p.z };
+    crashWalk = CRASH_WALK;
+    crashTime = CRASH_TIME;
+  }
+
   startDrone();
-  console.info('[horror] 进入了隐藏关卡');
+  console.info('[horror] 进入了隐藏关卡' + (parsed ? '：' + parsed.title : ''));
 
   // 这里不弹任何 UI —— 只有声音
 }
@@ -262,6 +312,14 @@ export function reset() {
 
   if (typeof document !== 'undefined') document.body.style.transform = '';
   hideLayer();
+
+  // 万一在恐怖地图里被重置（重开一局之类），把原来的地图还回去
+  const cur = scene.getCurrent();
+  if (cur && cur.id === 'horror_crossroad' && prevScene) {
+    const back = scene.load(prevScene);
+    if (back) emit(EVENTS.SCENE_LOADED, { sceneId: back.id, title: back.title });
+    prevScene = null;
+  }
 
   phase = STATE.IDLE;
   hinted = false;

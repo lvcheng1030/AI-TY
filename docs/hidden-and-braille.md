@@ -24,6 +24,61 @@
 状态机：`idle → grow → silence → chaos → escaped`。
 `main.js` 的 tick 里调用 `horror.update(dt, p)`；`horror.isActive()` 时屏蔽普通 ASSIST 提示与车辆。
 
+### A.1 恐怖地图「西门外 · 十字路口」 —— `content/scene_horror.json`
+
+走进草地缺口的那一刻，`horror.enter()` 会 **`scene.load(horrorScene)` + `emit(SCENE_LOADED)` + `player.teleport(start)`**：
+不刷新页面，无缝把场景换成一张独立的十字路口地图（地图 JSON 在 init 时预取好）。
+
+```
+z = 0        起点（南侧人行道）
+z = -12.6    盲道结束，路缘在 -13.1
+z = -13.35   护栏 h_guard_w / h_guard_e —— 中间留出 3.8m 的斑马线缺口
+z = -13.1 ~ -22.6   东西向马路（80m 宽），斑马线 8 条白条，中线虚线 z=-17.85
+z = -22.6    北侧路缘，盲道从 -22.9 接到 -28.6
+z = -33      教学楼外墙 h_building（28×3，9m 高，亮着窗）
+```
+
+- **撞车点**：走满 `horror.crashWalk = 17` 米（或 `crashTime = 24s`）→ 正好在斑马线中间 z≈-17
+- **原路返回**：踩回盲道（两段盲道各自在 z>-12.6 / z<-22.9）或回到起点 2.6m 内 → 逃出
+- 环境声：`h_traffic_w` / `h_traffic_e`（traffic_low）、`h_wind`（wind）→ 进图后 `audio.playAmbience(emitters)`，撞车时被 `audio.stop()` 一并掐掉
+
+**14 个道具**（全部按 `h_` 前缀分派到 `buildHorrorModel`）：
+
+| id | rect | 模型 |
+|---|---|---|
+| h_lamp_a / h_lamp_b | 路灯 ×2 | 复用 buildLamp |
+| h_bin | 垃圾桶 | 复用 buildBin |
+| h_bench | 2.1,-8.2, 0.6×1.8 | 坐面+靠背+4 腿 |
+| h_roadsign | -2.7,-11.7 | 立杆+蓝白方牌+十字 |
+| h_guard_w / h_guard_e | 路缘护栏 ×2 | 立柱 + 2 道横杆 |
+| h_cone_a / h_cone_b | 路锥 ×2 | 方底座+锥体+白反光带 |
+| h_wreck | 3.6,-19.2, 4.4×2.0 | 撞毁车：缺一轮、车头塌、车尾翘、冒烟 |
+| h_debris | -2.3,-18.9 | 9 块散落玻璃/车壳碎片 |
+| h_light | -2.6,-22.2 | 信号灯：杆+挑臂+灯箱+红黄绿 |
+| h_busstop | -2.8,-27.6 | 站牌+候车亭顶 |
+| h_building | -14,-33, 28×3 | 楼体+檐口+3 排亮窗 |
+
+**地面标线**：`scene_horror.json` 的 `marks`：
+
+- `crosswalk` → 8 条白条（`Builder.beam`）
+- `laneDashes` → 车道虚线
+
+`webgl.buildTactile()` 在收尾时检测 `scene.json.marks`，生成白/黄两个额外 part（所以恐怖地图的 tactileMesh 有 5 个 part，场景 1 仍是 3 个）。
+
+### A.2 建模流程（给这张图加新道具的 4 步）
+
+1. `content/scene_horror.json` → `obstacles` 里加一条：`{ "id": "h_xxx", "rect": [x,z,w,h], "sfx": "blocked" }`
+2. `src/ui/webgl.js` → 写一个 `buildXxx(rect)`：
+   - `const P = new Parts();`
+   - `const b = P.begin(C.color, glow);` → 用 `Builder` 的图元：
+     `box(cx,cy,cz,sx,sy,sz)` / `tube(p1,p2,r1,r2,segs)` / `torusY` / `torusZ` / `disk` / `cylinder` / `beam(cx,cy,cz,ux,uz,len,width,height)`
+   - `return P.finish();` → 返回 `[{ mesh, color, glow }]`
+3. 在 `buildHorrorModel(id, rect)` 里按 id 分派（`h_wreck`→buildCar(rect,true) 等）
+4. 跑 `_horror_models_test.mjs` 确认 parts>0、无异常
+
+渲染路径：`sonar.resolveTarget`（敲杖命中）→ `webgl.modelFor(target)` → `buildHorrorModel` →
+`webgl.drawMesh(part.mesh, part.color, part.glow, alpha)`（预乘加色 + 光照 + 雾）。
+
 ---
 
 ## B. 盲文关卡「盲文阅览室」—— `src/game/braille.js` + `content/scene2.json`

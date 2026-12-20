@@ -431,7 +431,19 @@ const C = {
   lamp: [0.58, 0.80, 1.0],
   brick: [0.55, 0.48, 0.34],
   concrete: [0.36, 0.40, 0.46],
-  dark: [0.10, 0.12, 0.15]
+  dark: [0.10, 0.12, 0.15],
+
+  // —— 隐藏剧情地图（西门外 · 十字路口）——
+  carPaint: [0.42, 0.46, 0.54],
+  glass: [0.12, 0.17, 0.24],
+  cone: [0.84, 0.30, 0.08],
+  white: [0.76, 0.79, 0.84],
+  tail: [0.78, 0.10, 0.10],
+  amber: [0.86, 0.60, 0.12],
+  green: [0.20, 0.70, 0.36],
+  smoke: [0.26, 0.27, 0.30],
+  window: [0.92, 0.82, 0.55],
+  wood: [0.46, 0.34, 0.20]
 };
 
 /* ------------------------- 模型 ------------------------- */
@@ -643,6 +655,287 @@ function buildFallback(rect, baseY, topY) {
   return P.finish();
 }
 
+/* ------------------------- 恐怖地图道具 ------------------------- */
+
+/**
+ * 「西门外 · 十字路口」的建模（content/scene_horror.json）。
+ *
+ * 约定：id 以 `h_` 开头 → modelFor 交给 buildHorrorModel 分派。
+ * 每个 builder 只吃 rect = [x, z, w, h]（和障碍物共用同一份数据，不另存坐标）。
+ * 长条物体（车、护栏、长椅、公交站）按 w >= h 决定横放还是竖放。
+ */
+
+function hCenter(rect) {
+  const [x, z, w, h] = rect;
+  return { x, z, w, h, cx: x + w / 2, cz: z + h / 2 };
+}
+
+/** 车辆。wrecked=true：缺一个轮、车头塌、车尾翘、冒烟。 */
+function buildCar(rect, wrecked = false) {
+  const P = new Parts();
+  const { cx, cz, w, h } = hCenter(rect);
+  const alongX = w >= h;
+  const L = alongX ? w : h;
+  const W = alongX ? h : w;
+
+  const ax = alongX ? 1 : 0;
+  const az = alongX ? 0 : 1;
+
+  const at = (u, v) => [cx + ax * u + (alongX ? 0 : v), cz + az * u + (alongX ? v : 0)];
+
+  const paint = P.begin(C.carPaint);
+  const glass = P.begin(C.glass);
+  const tire = P.begin(C.tire);
+  const head = P.begin(C.lamp, 1.0);
+  const tail = P.begin(C.tail, 0.8);
+  const dark = P.begin(C.dark);
+
+  const bx = (b, u, y, v, lu, ly, lv) => {
+    const [px, pz] = at(u, v);
+    if (alongX) b.box(px, y, pz, lu, ly, lv);
+    else b.box(px, y, pz, lv, ly, lu);
+  };
+
+  const drop = wrecked ? 0.1 : 0;
+
+  bx(paint, 0, 0.58 - drop, 0, L * 0.94, 0.5, W * 0.98);      // 车身
+  bx(glass, -0.2, 1.08 - drop, 0, L * 0.46, 0.5, W * 0.84);   // 车舱
+  bx(paint, -0.2, 1.36 - drop, 0, L * 0.42, 0.06, W * 0.8);   // 车顶
+
+  if (wrecked) {
+    bx(paint, L * 0.36, 0.42, 0, L * 0.22, 0.28, W * 0.9);     // 塌掉的车头
+    bx(paint, -L * 0.44, 0.68, 0, L * 0.1, 0.18, W * 0.94);    // 翘起的车尾
+  }
+
+  for (const s of [-1, 1]) {
+    bx(head, L * 0.45, 0.62 - drop, s * W * 0.3, 0.1, 0.12, 0.2);
+    bx(tail, -L * 0.45, 0.64 - drop, s * W * 0.3, 0.1, 0.12, 0.18);
+  }
+
+  const wheelU = [-L * 0.31, L * 0.31];
+  const wheelV = [-W * 0.44, W * 0.44];
+
+  wheelU.forEach((u, iu) => {
+    wheelV.forEach((v, iv) => {
+      if (wrecked && iu === 0 && iv === 0) return;   // 撞掉一个轮子
+      const [px1, pz1] = at(u, v - 0.11);
+      const [px2, pz2] = at(u, v + 0.11);
+      tire.tube([px1, 0.33 - drop * 0.5, pz1], [px2, 0.33 - drop * 0.5, pz2], 0.33, 0.33, 12);
+    });
+  });
+
+  bx(dark, L * 0.48, 0.45 - drop, 0, 0.08, 0.2, W * 0.9);     // 前保险杠
+  bx(dark, -L * 0.48, 0.45 - drop, 0, 0.08, 0.2, W * 0.9);    // 后保险杠
+
+  if (wrecked) {
+    const smoke = P.begin(C.smoke, 0.1);
+    const [sx, sz] = at(L * 0.3, 0);
+    smoke.box(sx, 1.2, sz, 0.5, 0.55, 0.5);
+    smoke.box(sx + 0.1, 1.8, sz - 0.1, 0.72, 0.55, 0.7);
+    smoke.box(sx + 0.25, 2.5, sz - 0.2, 0.95, 0.6, 0.95);
+    smoke.box(sx + 0.45, 3.3, sz - 0.3, 1.2, 0.65, 1.2);
+  }
+
+  return P.finish();
+}
+
+/** 路锥：方形底座 + 锥体 + 白色反光带 */
+function buildCone(rect) {
+  const P = new Parts();
+  const { cx, cz } = hCenter(rect);
+
+  const orange = P.begin(C.cone, 0.18);
+  orange.box(cx, 0.02, cz, 0.38, 0.04, 0.38);
+  orange.tube([cx, 0.04, cz], [cx, 0.66, cz], 0.155, 0.022, 10);
+
+  const band = P.begin(C.white, 0.22);
+  band.tube([cx, 0.28, cz], [cx, 0.4, cz], 0.122, 0.096, 10);
+
+  return P.finish();
+}
+
+/** 护栏：立柱 + 上下两道横杆 */
+function buildGuard(rect) {
+  const P = new Parts();
+  const { x, z, w, h, cx, cz } = hCenter(rect);
+  const alongX = w >= h;
+  const len = alongX ? w : h;
+
+  const metal = P.begin(C.frame);
+
+  const n = Math.max(2, Math.round(len / 1.6));
+  for (let i = 0; i <= n; i++) {
+    const t = i / n;
+    const px = alongX ? x + w * t : cx;
+    const pz = alongX ? cz : z + h * t;
+    metal.box(px, 0.45, pz, 0.06, 0.9, 0.06);
+  }
+
+  for (const y of [0.72, 0.46]) {
+    const a = alongX ? [x, y, cz] : [cx, y, z];
+    const b = alongX ? [x + w, y, cz] : [cx, y, z + h];
+    metal.tube(a, b, y > 0.6 ? 0.035 : 0.03, y > 0.6 ? 0.035 : 0.03, 6);
+  }
+
+  return P.finish();
+}
+
+/** 长椅：坐面 + 靠背 + 四条腿 */
+function buildBench(rect) {
+  const P = new Parts();
+  const { cx, cz, w, h } = hCenter(rect);
+  const alongX = w >= h;
+  const len = Math.max(w, h);
+  const depth = Math.min(w, h);
+
+  const wood = P.begin(C.wood);
+  const metal = P.begin(C.post);
+
+  const bx = (b, du, y, dv, lu, ly, lv) => {
+    b.box(cx + (alongX ? du : dv), y, cz + (alongX ? dv : du),
+      alongX ? lu : lv, ly, alongX ? lv : lu);
+  };
+
+  bx(wood, 0, 0.46, 0, len, 0.08, depth);                 // 坐面
+  bx(wood, 0, 0.78, -depth * 0.4, len, 0.55, 0.07);       // 靠背
+
+  for (const su of [-1, 1]) {
+    for (const sv of [-1, 1]) {
+      bx(metal, su * len * 0.4, 0.21, sv * depth * 0.3, 0.07, 0.42, 0.07);
+    }
+  }
+
+  return P.finish();
+}
+
+/** 公交站牌：立杆 + 牌面 + 候车亭顶 */
+function buildBusStop(rect) {
+  const P = new Parts();
+  const { cx, cz, w, h } = hCenter(rect);
+  const alongX = w >= h;
+  const len = Math.max(w, h);
+
+  const post = P.begin(C.post);
+  post.tube([cx, 0, cz], [cx, 2.55, cz], 0.055, 0.04, 8);
+
+  const panel = P.begin(C.panel, 0.16);
+  panel.box(cx, 2.2, cz + 0.04, 0.78, 0.5, 0.06);
+
+  const metal = P.begin(C.metal);
+  metal.tube([cx, 2.45, cz], [cx, 2.45, cz + (alongX ? 0.2 : 0.2)], 0.05, 0.05, 6);
+  metal.box(cx, 2.56, cz, alongX ? len : 1.2, 0.08, alongX ? 1.2 : len);
+
+  return P.finish();
+}
+
+/** 路牌：立杆 + 蓝白方形牌 */
+function buildRoadSign(rect) {
+  const P = new Parts();
+  const { cx, cz } = hCenter(rect);
+
+  const post = P.begin(C.post);
+  post.tube([cx, 0, cz], [cx, 2.5, cz], 0.05, 0.04, 8);
+
+  const plate = P.begin(C.panel, 0.2);
+  plate.box(cx, 2.25, cz, 0.72, 0.72, 0.05);
+
+  const mark = P.begin(C.white, 0.1);
+  mark.box(cx, 2.25, cz + 0.04, 0.38, 0.07, 0.02);
+  mark.box(cx, 2.25, cz + 0.04, 0.07, 0.38, 0.02);
+
+  return P.finish();
+}
+
+/** 信号灯：杆 + 挑臂 + 灯箱 + 红黄绿三灯 */
+function buildTrafficLight(rect) {
+  const P = new Parts();
+  const { cx, cz } = hCenter(rect);
+
+  const post = P.begin(C.post);
+  post.tube([cx, 0, cz], [cx, 3.2, cz], 0.07, 0.06, 8);
+  post.tube([cx, 3.1, cz], [cx + 0.55, 3.1, cz], 0.045, 0.045, 6);
+
+  const box = P.begin(C.dark);
+  box.box(cx + 0.55, 2.78, cz, 0.24, 0.78, 0.24);
+
+  const red = P.begin(C.tail, 1.0);
+  red.box(cx + 0.55, 3.05, cz + 0.14, 0.17, 0.17, 0.03);
+
+  const amber = P.begin(C.amber, 0.25);
+  amber.box(cx + 0.55, 2.8, cz + 0.14, 0.17, 0.17, 0.03);
+
+  const green = P.begin(C.green, 0.2);
+  green.box(cx + 0.55, 2.55, cz + 0.14, 0.17, 0.17, 0.03);
+
+  return P.finish();
+}
+
+/** 北侧的楼：体块 + 亮着灯的窗 + 檐口 */
+function buildBuilding(rect) {
+  const P = new Parts();
+  const { x, z, w, h, cx, cz } = hCenter(rect);
+  const H = 9;
+
+  const body = P.begin(C.concrete);
+  body.box(cx, H / 2, cz, w, H, h);
+
+  const roof = P.begin(C.stone);
+  roof.box(cx, H + 0.25, cz, w + 0.4, 0.5, h + 0.4);
+
+  const win = P.begin(C.window, 0.5);
+  for (let row = 0; row < 3; row++) {
+    const y = 1.8 + row * 2.3;
+    for (let i = 0; i < Math.floor(w / 2.4); i++) {
+      const wx = x + 1.2 + i * 2.4;
+      win.box(wx, y, z + h + 0.03, 1.25, 1.15, 0.06);
+    }
+  }
+
+  return P.finish();
+}
+
+/** 碎片：几块散落的玻璃/车壳 */
+function buildDebris(rect) {
+  const P = new Parts();
+  const { x, z, w, h, cx, cz } = hCenter(rect);
+
+  const glass = P.begin(C.glass);
+  const metal = P.begin(C.frame);
+
+  let seed = 7;
+  const rnd = () => { seed = (seed * 9301 + 49297) % 233280; return seed / 233280; };
+
+  for (let i = 0; i < 9; i++) {
+    const px = x + rnd() * w;
+    const pz = z + rnd() * h;
+    const s = 0.06 + rnd() * 0.14;
+    if (i % 3 === 0) glass.box(px, 0.02, pz, s * 2, 0.03, s);
+    else metal.box(px, 0.02, pz, s, 0.04, s * 1.4);
+  }
+
+  return P.finish();
+}
+
+function buildHorrorModel(id, rect) {
+  if (!id || id.slice(0, 2) !== 'h_') return null;
+
+  if (id === 'h_wreck') return buildCar(rect, true);
+  if (id.indexOf('h_car') === 0) return buildCar(rect, false);
+  if (id.indexOf('h_cone') === 0) return buildCone(rect);
+  if (id.indexOf('h_guard') === 0) return buildGuard(rect);
+  if (id === 'h_bench') return buildBench(rect);
+  if (id === 'h_busstop') return buildBusStop(rect);
+  if (id === 'h_roadsign') return buildRoadSign(rect);
+  if (id === 'h_light') return buildTrafficLight(rect);
+  if (id === 'h_building') return buildBuilding(rect);
+  if (id === 'h_debris') return buildDebris(rect);
+  if (id.indexOf('h_lamp') === 0) return buildLamp(rect);
+  if (id === 'h_bin') return buildBin(rect);
+  if (id === 'h_planter') return buildPlanter(rect);
+
+  return null;
+}
+
 /* ------------------------- 盲道 ------------------------- */
 
 /**
@@ -722,11 +1015,38 @@ function buildTactile(scene) {
     }
   }
 
-  return [
+  const parts = [
     { mesh: base.build(), color: [0.46, 0.40, 0.26], glow: 0.0 },
     { mesh: bars.build(), color: [0.66, 0.56, 0.34], glow: 0.10 },
     { mesh: dots.build(), color: [0.70, 0.58, 0.36], glow: 0.14 }
   ];
+
+  // —— 路面标线（只在 scene.json 带 marks 时生成）：斑马线 / 车道虚线 ——
+  const marks = (scene.json && scene.json.marks) || [];
+  if (marks.length) {
+    const white = new Builder();
+    const yellow = new Builder();
+
+    for (const m of marks) {
+      if (m.type === 'crosswalk' && Array.isArray(m.rect)) {
+        const [mx, mz, mw, mh] = m.rect;
+        const n = m.stripes || 8;
+        const step = mh / n;
+        for (let i = 0; i < n; i++) {
+          white.beam(mx + mw / 2, 0.010, mz + (i + 0.5) * step, 0, 1, step * 0.55, mw * 0.96, 0.004);
+        }
+      } else if (m.type === 'laneDashes') {
+        for (let mx = m.from; mx < m.to; mx += m.dash + m.gap) {
+          yellow.beam(mx + m.dash / 2, 0.010, m.z, 1, 0, m.dash, m.width, 0.004);
+        }
+      }
+    }
+
+    parts.push({ mesh: white.build(), color: [0.82, 0.84, 0.86], glow: 0.05 });
+    parts.push({ mesh: yellow.build(), color: [0.80, 0.66, 0.28], glow: 0.05 });
+  }
+
+  return parts;
 }
 
 export function tactileMeshFor(scene) {
@@ -816,7 +1136,10 @@ export function modelFor(target) {
       case 'bin': parts = buildBin(rect); break;
       case 'planter': parts = buildPlanter(rect); break;
       case 'teach_wall': parts = buildWall(rect); break;
-      default: parts = buildFallback(rect, target.baseY, target.topY);
+      default: {
+        const horror = buildHorrorModel(target.id, rect);
+        parts = horror || buildFallback(rect, target.baseY, target.topY);
+      }
     }
   }
 

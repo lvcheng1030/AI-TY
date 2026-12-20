@@ -1,0 +1,50 @@
+{
+  "id": "horror_crossroad",
+  "title": "西门外 · 十字路口",
+  "duration": [60, 180],
+  "start": { "x": 0, "z": 0, "heading": 0 },
+
+  "tiles": [
+    { "type": "tactile", "points": [[0, 0], [0, -12.6]], "width": 1.2 },
+    { "type": "tactile", "points": [[0, -22.9], [0, -28.6]], "width": 1.2 },
+    { "type": "concrete", "rect": [-3.4, -13.1, 6.8, 13.1] },
+    { "type": "concrete", "rect": [-40, -22.6, 80, 9.5] },
+    { "type": "concrete", "rect": [-3.4, -29.6, 6.8, 7.0] }
+  ],
+
+  "marks": [
+    { "type": "crosswalk", "rect": [-1.9, -22.4, 3.8, 9.2], "stripes": 8 },
+    { "type": "laneDashes", "z": -17.85, "from": -30, "to": 30, "dash": 2.0, "gap": 2.6, "width": 0.14 }
+  ],
+
+  "obstacles": [
+    { "id": "h_lamp_a", "rect": [2.5, -5.0, 0.4, 0.4], "sfx": "blocked" },
+    { "id": "h_bench", "rect": [2.1, -8.2, 0.6, 1.8], "sfx": "blocked" },
+    { "id": "h_roadsign", "rect": [-2.7, -11.7, 0.4, 0.4], "sfx": "blocked" },
+    { "id": "h_bin", "rect": [2.3, -11.4, 0.6, 0.6], "sfx": "blocked" },
+    { "id": "h_guard_w", "rect": [-14, -13.35, 11.6, 0.22], "sfx": "blocked" },
+    { "id": "h_guard_e", "rect": [2.4, -13.35, 11.6, 0.22], "sfx": "blocked" },
+    { "id": "h_cone_a", "rect": [-1.3, -13.6, 0.36, 0.36], "sfx": "blocked" },
+    { "id": "h_cone_b", "rect": [1.6, -14.4, 0.36, 0.36], "sfx": "blocked" },
+    { "id": "h_wreck", "rect": [3.6, -19.2, 4.4, 2.0], "sfx": "blocked" },
+    { "id": "h_debris", "rect": [-2.3, -18.9, 0.9, 0.7], "sfx": "blocked" },
+    { "id": "h_light", "rect": [-2.6, -22.2, 0.4, 0.4], "sfx": "blocked" },
+    { "id": "h_lamp_b", "rect": [2.5, -24.4, 0.4, 0.4], "sfx": "blocked" },
+    { "id": "h_busstop", "rect": [-2.8, -27.6, 1.1, 3.2], "sfx": "blocked" },
+    { "id": "h_building", "rect": [-14, -33.0, 28, 3.0], "sfx": "blocked" }
+  ],
+
+  "emitters": [
+    { "id": "h_traffic_w", "pos": [-12, -17.8], "audio": "traffic_low", "loop": true, "gain": 0.3 },
+    { "id": "h_traffic_e", "pos": [14, -17.8], "audio": "traffic_low", "loop": true, "gain": 0.28 },
+    { "id": "h_wind", "pos": [-6, -26], "audio": "wind", "loop": true, "gain": 0.22 }
+  ],
+
+  "signs": [],
+  "tasks": [],
+
+  "horror": {
+    "crashWalk": 17,
+    "crashTime": 24
+  }
+}
