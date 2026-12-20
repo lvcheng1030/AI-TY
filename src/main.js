@@ -36,6 +36,8 @@ import * as tasks from './game/tasks.js';
 import * as session from './game/session.js';
 // —— 随机车辆事件 ——
 import * as traffic from './world/traffic.js';
+// —— 隐藏剧情 ——
+import * as horror from './game/horror.js';
 
 /** 全局上下文，方便调试时在控制台查看 */
 export const ctx = {
@@ -62,9 +64,13 @@ function boot() {
   // 2.5) 随机车辆：右侧马路上偶尔会有车开过去
   traffic.init();
 
+  // 2.6) 隐藏剧情：在路灯附近敲杖会听到西边草地里异常的声音
+  horror.init();
+
   // 撞到人：把人推回人行道，再播一句提示。
   // 不做扣血/结束——这一杖只是难听，不是失败。
   bus.on('traffic:hit', () => {
+    if (horror.isActive()) return;   // 隐藏关卡里不再有"被车撞了推回去"
     const p = player.getState();
     player.teleport(Math.min(3.4, Math.max(3.0, p.x - 3.0)), p.z, p.heading);
     voice.speak('S_BLOCKED', { priority: voice.PRIORITY.URGENT });
@@ -94,6 +100,8 @@ function boot() {
   //      语音模块只需要管好自己的播放队列。
   bus.on(EVENTS.ASSIST, (p) => {
     if (!p || !p.lineId) return;
+    // 隐藏关卡里不再念「你偏离了盲道」这类普通提示
+    if (horror.isActive()) return;
 
     // 撞到东西、偏离盲道这类是【当下必须知道】的事实：
     // 用 URGENT 立刻打断正在说的话，否则会被开场旁白压到后面，
@@ -277,7 +285,11 @@ function startLoop() {
       audio.setListener({ x: p.x, z: p.z, heading: p.heading });
 
       // 随机车辆：推进位置、更新定位声源、必要时按喇叭/判定撞人
-      traffic.update(dt, p);
+      // 隐藏关卡进行中不再刷车
+      if (!horror.isActive()) traffic.update(dt, p);
+
+      // 隐藏剧情：触发 / 失真音乐 / 撞车 / 逃跑
+      horror.update(dt, p);
 
       // 路面也每帧同步一次，而不是只依赖 surface:changed 事件。
       //
