@@ -82,6 +82,7 @@ export function update(dt, p) {
   if (!car.honked && dz > 3 && dz < HORN_AT) {
     car.honked = true;
     audio.playHorn({ x: ROAD_X, z: car.z });
+    emit('sound:horn', { x: ROAD_X, z: car.z, long: false });
   }
 
   // 撞人：只有玩家真的走到马路上才会发生

@@ -38,6 +38,11 @@ import * as session from './game/session.js';
 import * as traffic from './world/traffic.js';
 // —— 隐藏剧情 ——
 import * as horror from './game/horror.js';
+// —— 盲文关卡 ——
+import * as braille from './game/braille.js';
+// —— 双模态环境声音显示 ——
+import * as sounds from './audio/soundEvents.js';
+import * as soundHud from './ui/soundHud.js';
 
 /** 全局上下文，方便调试时在控制台查看 */
 export const ctx = {
@@ -66,6 +71,23 @@ function boot() {
 
   // 2.6) 隐藏剧情：在路灯附近敲杖会听到西边草地里异常的声音
   horror.init();
+
+  // 2.7) 盲文关卡（场景带 braille 字段时生效）
+  braille.init();
+
+  // 2.8) 双模态环境声音显示（默认关闭，可独立开关；V/B/N/M 切换）
+  soundHud.init();
+
+  // 声音事件源：脚步（engine 发） / 喇叭（traffic 发） / 盲杖（CANE_PROBE）
+  bus.on('sound:footstep', (p) => {
+    try { sounds.footstepEvent(player.getState(), p && p.surface); } catch (_) {}
+  });
+  bus.on('sound:horn', (p) => {
+    try { sounds.hornEvent(player.getState(), p || {}); } catch (_) {}
+  });
+  bus.on(EVENTS.CANE_PROBE, () => {
+    try { sounds.caneEvent(player.getState()); } catch (_) {}
+  });
 
   // 撞到人：把人推回人行道，再播一句提示。
   // 不做扣血/结束——这一杖只是难听，不是失败。
@@ -246,7 +268,14 @@ async function preloadVoice() {
  */
 async function loadScene() {
   try {
-    const res = await fetch('./content/scene1.json', { cache: 'no-cache' });
+    // 选关：?scene=scene2 → content/scene2.json；缺省 scene1
+    let file = './content/scene1.json';
+    try {
+      const q = new URLSearchParams(location.search).get('scene');
+      if (q && /^[a-z0-9_-]+$/i.test(q)) file = `./content/${q}.json`;
+    } catch (_) {}
+
+    const res = await fetch(file, { cache: 'no-cache' });
     if (!res.ok) return false;
     const json = await res.json();
     const parsed = scene.load(json);
@@ -257,6 +286,20 @@ async function loadScene() {
   } catch (err) {
     console.warn('[main] 载入场景失败：', err.message);
     return false;
+  }
+}
+
+let ambienceSampleTimer = 0;
+
+/** 双模态声音显示的「环境声源」：靠近的 emitters 每 1.2 秒发一条 SoundEvent */
+function sampleAmbientSounds(p) {
+  const cur = scene.getCurrent();
+  if (!cur || !cur.emitters) return;
+  for (const e of cur.emitters) {
+    if (!Array.isArray(e.pos)) continue;
+    const d = Math.hypot(e.pos[0] - p.x, e.pos[1] - p.z);
+    if (d > 14) continue;
+    try { sounds.emitterEvent(p, e); } catch (_) {}
   }
 }
 
@@ -290,6 +333,16 @@ function startLoop() {
 
       // 隐藏剧情：触发 / 失真音乐 / 撞车 / 逃跑
       horror.update(dt, p);
+
+      // 盲文关卡：靠近盲文牌/门禁的提示与交互
+      braille.update(dt, p);
+
+      // 双模态声音显示：环境声源周期性采样（同学 / 车流 / 风 / 铃）
+      ambienceSampleTimer += dt;
+      if (ambienceSampleTimer >= 1.2) {
+        ambienceSampleTimer = 0;
+        sampleAmbientSounds(p);
+      }
 
       // 路面也每帧同步一次，而不是只依赖 surface:changed 事件。
       //

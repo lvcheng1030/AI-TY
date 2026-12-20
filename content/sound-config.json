@@ -1,0 +1,122 @@
+{
+  "version": 1,
+  "note": "双模态环境声音显示系统配置。Part A = 字幕列表，Part B = 声纹/方向 HUD。改这里不用动代码。",
+
+  "events": {
+    "crowd": {
+      "priority": 45, "ttlMs": 2400, "waveformProfile": "cloud",
+      "frequencyBand": "low-mid", "transientType": "sustained", "duration": 1800,
+      "intensity": 0.4, "confidence": 0.8, "diffuse": true
+    },
+    "traffic": {
+      "priority": 40, "ttlMs": 2200, "waveformProfile": "ripple",
+      "frequencyBand": "low", "transientType": "sustained", "duration": 1800,
+      "intensity": 0.35, "confidence": 0.8
+    },
+    "horn": {
+      "priority": 90, "ttlMs": 2600, "waveformProfile": "spike",
+      "frequencyBand": "broad", "transientType": "spike", "duration": 700,
+      "intensity": 0.95, "confidence": 0.95
+    },
+    "footstep": {
+      "priority": 30, "ttlMs": 800, "waveformProfile": "pulse",
+      "frequencyBand": "low-mid", "transientType": "short", "duration": 180,
+      "intensity": 0.35, "confidence": 0.85,
+      "isBlindPathFootstep": false
+    },
+    "blindpath": {
+      "priority": 72, "ttlMs": 1100, "waveformProfile": "sharpPulse",
+      "frequencyBand": "high", "transientType": "short", "duration": 140,
+      "intensity": 0.8, "confidence": 0.92,
+      "isBlindPathFootstep": true
+    },
+    "cane": {
+      "priority": 82, "ttlMs": 1200, "waveformProfile": "sharpPulse",
+      "frequencyBand": "high", "transientType": "spike", "duration": 120,
+      "intensity": 0.85, "confidence": 0.95,
+      "isBlindPathFootstep": true
+    },
+    "wind": {
+      "priority": 20, "ttlMs": 2000, "waveformProfile": "ripple",
+      "frequencyBand": "low", "transientType": "sustained", "duration": 1600,
+      "intensity": 0.2, "confidence": 0.7
+    },
+    "bell": {
+      "priority": 65, "ttlMs": 1600, "waveformProfile": "ping",
+      "frequencyBand": "high", "transientType": "short", "duration": 400,
+      "intensity": 0.7, "confidence": 0.9
+    },
+    "door": {
+      "priority": 55, "ttlMs": 1800, "waveformProfile": "pulse",
+      "frequencyBand": "low-mid", "transientType": "short", "duration": 500,
+      "intensity": 0.6, "confidence": 0.85
+    }
+  },
+
+  "classifier": {
+    "suspicionConfidence": 0.6,
+    "blindPath": {
+      "surfaces": ["tactile"],
+      "frequencyBand": "high",
+      "transientType": "short"
+    },
+    "plain": {
+      "surfaces": ["concrete", "grass"]
+    }
+  },
+
+  "subtitle": {
+    "enabledByDefault": false,
+    "maxRows": 8,
+    "defaultTtlMs": 2400,
+    "mergeWindowMs": 900,
+    "directionDeadzoneDeg": 20,
+    "arrows": { "left": "<", "right": ">", "front": "^", "back": "v", "center": "" },
+    "lines": {
+      "crowd": ["同学：喧闹", "人群：交谈", "同学：笑声"],
+      "traffic": ["汽车：车流"],
+      "horn": ["汽车：鸣笛", "汽车：长按喇叭", "汽车：警示鸣笛"],
+      "footstep": ["人行道：脚步声", "人行道：多人脚步"],
+      "blindpath": ["盲道：脚步声", "盲道：导盲砖敲击", "【盲道】脚步声", "盲道：疑似脚步声"],
+      "cane": ["盲道：导盲砖敲击", "【盲道】盲杖敲击"],
+      "wind": ["风：风声"],
+      "bell": ["自行车：铃"],
+      "door": ["门：锁芯转动", "门：打开"]
+    }
+  },
+
+  "soundprint": {
+    "enabledByDefault": false,
+    "maxEvents": 8,
+    "clusterAngleDeg": 18,
+    "ringRadiusFrac": 0.33,
+    "arcSpanDeg": 26,
+    "nearDistance": 2.0,
+    "farDistance": 14.0,
+    "colors": {
+      "crowd": "#59c9c0",
+      "traffic": "#c98b52",
+      "horn": "#ff4a4a",
+      "footstep": "#aebdd0",
+      "blindpath": "#ffd166",
+      "cane": "#ffe08a",
+      "wind": "#6f93c4",
+      "bell": "#b79cff",
+      "door": "#8fd6a4"
+    },
+    "profiles": {
+      "spike": { "bars": 14, "width": 0.9, "attack": 0.15 },
+      "cloud": { "bars": 24, "width": 0.55, "attack": 0.4 },
+      "pulse": { "bars": 8, "width": 0.8, "attack": 0.2 },
+      "sharpPulse": { "bars": 10, "width": 0.5, "attack": 0.08 },
+      "ripple": { "bars": 18, "width": 0.6, "attack": 0.35 },
+      "ping": { "bars": 10, "width": 0.6, "attack": 0.1 }
+    }
+  },
+
+  "a11y": {
+    "storageKey": "blindbox.a11y.v1",
+    "defaults": { "subtitles": false, "soundprint": false, "vibration": false, "audioCue": false },
+    "keys": { "subtitles": "V", "soundprint": "B", "vibration": "N", "audioCue": "M" }
+  }
+}

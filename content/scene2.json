@@ -1,0 +1,58 @@
+{
+  "id": "braille_reading_room",
+  "title": "盲文阅览室 · 夜",
+  "duration": [90, 240],
+  "start": { "x": 0, "z": 0, "heading": 0 },
+
+  "tiles": [
+    { "type": "tactile", "points": [[0, 0], [0, -16], [-8, -16]], "width": 1.2 },
+    { "type": "concrete", "rect": [-12, -19, 12, 19] }
+  ],
+
+  "obstacles": [
+    { "id": "shelf_left", "rect": [-4.4, -12.5, 1.4, 5.0], "sfx": "blocked" },
+    { "id": "shelf_right", "rect": [3.0, -12.5, 1.4, 5.0], "sfx": "blocked" },
+    { "id": "shelf_end", "rect": [-6.0, -18.0, 3.0, 0.8], "sfx": "blocked" }
+  ],
+
+  "emitters": [
+    { "id": "library_hum", "pos": [0, -9], "audio": "wind", "loop": true, "gain": 0.2 }
+  ],
+
+  "signs": [],
+
+  "tasks": [
+    { "id": "braille_solved", "type": "reach", "target": [999, 999], "radius": 0.5 }
+  ],
+
+  "braille": {
+    "code": "321",
+    "interactRadius": 1.9,
+    "doorRadius": 2.0,
+    "plates": [
+      {
+        "id": "bp1",
+        "pos": [1.25, -4.0],
+        "braille": "⠼⠉",
+        "text": "百位是 3。"
+      },
+      {
+        "id": "bp2",
+        "pos": [-1.25, -8.6],
+        "braille": "⠼⠃",
+        "text": "十位是 2。"
+      },
+      {
+        "id": "bp3",
+        "pos": [1.25, -13.0],
+        "braille": "⠼⠁",
+        "text": "个位是 1。"
+      }
+    ],
+    "door": {
+      "id": "reading_room_door",
+      "pos": [0, -16.0],
+      "label": "盲文阅览室的门"
+    }
+  }
+}

@@ -432,6 +432,8 @@ function playFootstep() {
   src.connect(g);
   g.connect(master);
   src.start();
+  // 给双模态声音显示系统（SoundEventBus）发一条脚步事件
+  try { bus.emit('sound:footstep', { surface: footsteps.surface }); } catch (_) {}
   src.onended = () => { try { src.disconnect(); g.disconnect(); } catch (_) {} };
 }
 

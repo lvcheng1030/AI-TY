@@ -1267,6 +1267,10 @@ const TEMPLATE = `
   <div class="t6-row t6-actions">
     <button type="button" id="t6-start-btn" class="t6-primary" hidden>开始（会打开声音）</button>
   </div>
+
+  <p class="t6-note" style="text-align:center;margin-top:8px;">
+    <a id="t6-braille-link" href="?scene=scene2">换一个关卡：盲文阅览室 →</a>
+  </p>
 </section>
 
 <section class="t6-screen" data-screen="calibrate" aria-labelledby="t6-title-cal" hidden>
