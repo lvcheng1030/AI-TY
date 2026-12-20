@@ -1269,7 +1269,9 @@ const TEMPLATE = `
   </div>
 
   <p class="t6-note" style="text-align:center;margin-top:8px;">
-    <a id="t6-braille-link" href="?scene=scene2">换一个关卡：盲文阅览室 →</a>
+    <a id="t6-level-1" href="./">主关卡 · 夜路</a>
+    &nbsp;·&nbsp;
+    <a id="t6-level-2" href="?scene=scene2">盲文阅览室</a>
   </p>
 </section>
 
