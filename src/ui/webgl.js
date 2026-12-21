@@ -1085,14 +1085,14 @@ function buildTactile(scene) {
   if (gcMesh.count > 0) {
     parts.push({
       mesh: gcMesh, color: [0.50, 0.58, 0.70], glow: 0.02,
-      ground: true, alphaMul: 0.55
+      ground: true, alphaMul: 0.78
     });
   }
   const ggMesh = groundGrass.build();
   if (ggMesh.count > 0) {
     parts.push({
       mesh: ggMesh, color: [0.30, 0.58, 0.38], glow: 0.02,
-      ground: true, alphaMul: 0.55
+      ground: true, alphaMul: 0.78
     });
   }
 
