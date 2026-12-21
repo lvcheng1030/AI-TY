@@ -517,7 +517,9 @@ function buildBikes(rect) {
 
   for (let i = 0; i < 3; i++) {
     const bx = x + (rw * (i + 0.5)) / 3;
-    bikeParts(P, bx, cz, (i - 1) * 0.09);
+    // 车头朝东西（垂直于来路）：从人行道看过去是整车侧影（两轮 + 车架三角），
+    // 原来几乎是正对车尾，只剩几根竖线，根本认不出是自行车。
+    bikeParts(P, bx, cz + (i - 1) * 0.22, Math.PI / 2 + (i - 1) * 0.12);
   }
 
   return P.finish();
