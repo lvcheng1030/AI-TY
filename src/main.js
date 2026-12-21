@@ -30,11 +30,40 @@ import * as voice from './speech/voice.js';
 // —— T6 界面与无障碍 ——
 import * as screens from './ui/screens.js';
 import * as a11y from './ui/a11y.js';
+import * as sonar from './ui/sonar.js';
+import * as minimap from './ui/minimap.js';
 // —— T7 任务与单局 ——
 import * as tasks from './game/tasks.js';
 import * as session from './game/session.js';
-// —— 双模态声音辅助显示（Part A 字幕 / Part B 声纹；默认关闭）——
+// —— 随机车辆事件 ——
+import * as traffic from './world/traffic.js';
+// —— 隐藏剧情 ——
+import * as horror from './game/horror.js';
+// —— 盲文关卡 ——
+import * as braille from './game/braille.js';
+// —— 321 剧情字幕 ——
+import * as story from './ui/story.js';
+// —— 双模态环境声音显示 ——
+import * as sounds from './audio/soundEvents.js';
+import * as soundHud from './ui/soundHud.js';
+// —— 双模态声音辅助显示 v2（YAML 配置驱动；默认不启用，?sound=v2 切换）——
 import { mountSoundDisplay } from './sound/mount-sound-display.js';
+
+/**
+ * 双模态辅助显示层选择（两套共用事件源，但只初始化其中一套，避免重复 HUD）：
+ *   - 默认 legacy：队友的 src/ui/soundHud.js（V/B/N/M，已集成喇叭/环境声）
+ *   - ?sound=v2 ：本项目的 YAML 配置驱动实现（Alt+1/2/3/4，带单元测试）
+ *
+ * 为什么不默认 v2：小组 main 已经使用 legacy，先保证现有流程零回归；
+ * 需要对比/演示时在地址后加 ?sound=v2 即可，两套互不干扰。
+ */
+const USE_SOUND_V2 = (() => {
+  try {
+    return new URLSearchParams(location.search).get('sound') === 'v2';
+  } catch (_) {
+    return false;
+  }
+})();
 
 /** 全局上下文，方便调试时在控制台查看 */
 export const ctx = {
@@ -50,9 +79,57 @@ function boot() {
   screens.init();
   a11y.init();
 
+  // 1.1) 321 剧情字幕：点击推进，剧情期间吃掉键盘。
+  //      放在 braille 之前初始化，保证它的捕获阶段监听先于其它模块。
+  story.init();
+
+  // 1.5) 敲杖声波：敲一下才荡开一圈光，命中的东西浮出一小段轮廓。
+  //      刻意做得很淡 —— 这是给旁观者看的回显，不是给玩家用的雷达。
+  sonar.init();
+
+  // 1.6) 左上角小地图：只画朝向与最近 5 米走过的轨迹，免费不消耗注意力。
+  //      刻意不画障碍和告示牌 —— 那些信息仍然只能靠敲杖听到。
+  minimap.init();
+
   // 2) 单局与任务状态
   session.init();
   tasks.init();
+
+  // 2.5) 随机车辆：右侧马路上偶尔会有车开过去
+  traffic.init();
+
+  // 2.6) 隐藏剧情：在路灯附近敲杖会听到西边草地里异常的声音
+  horror.init();
+
+  // 2.7) 盲文关卡（场景带 braille 字段时生效）
+  braille.init();
+
+  // 2.8) 双模态环境声音显示（默认关闭，可独立开关；V/B/N/M 切换）
+  //      v2（?sound=v2）时跳过 legacy 的初始化和事件接线，改由
+  //      mountSoundDisplay() 里的适配器消费同一批声音事件。两套 HUD 不会同时出现。
+  if (!USE_SOUND_V2) {
+    soundHud.init();
+
+    // 声音事件源：脚步（engine 发） / 喇叭（traffic 发） / 盲杖（CANE_PROBE）
+    bus.on('sound:footstep', (p) => {
+      try { sounds.footstepEvent(player.getState(), p && p.surface); } catch (_) {}
+    });
+    bus.on('sound:horn', (p) => {
+      try { sounds.hornEvent(player.getState(), p || {}); } catch (_) {}
+    });
+    bus.on(EVENTS.CANE_PROBE, () => {
+      try { sounds.caneEvent(player.getState()); } catch (_) {}
+    });
+  }
+
+  // 撞到人：把人推回人行道，再播一句提示。
+  // 不做扣血/结束——这一杖只是难听，不是失败。
+  bus.on('traffic:hit', () => {
+    if (horror.isActive()) return;   // 隐藏关卡里不再有"被车撞了推回去"
+    const p = player.getState();
+    player.teleport(Math.min(3.4, Math.max(3.0, p.x - 3.0)), p.z, p.heading);
+    voice.speak('S_BLOCKED', { priority: voice.PRIORITY.URGENT });
+  });
 
   // 3) 台词模块（只做准备，不创建 AudioContext）
   voice.init();
@@ -78,6 +155,8 @@ function boot() {
   //      语音模块只需要管好自己的播放队列。
   bus.on(EVENTS.ASSIST, (p) => {
     if (!p || !p.lineId) return;
+    // 隐藏关卡里不再念「你偏离了盲道」这类普通提示
+    if (horror.isActive()) return;
 
     // 撞到东西、偏离盲道这类是【当下必须知道】的事实：
     // 用 URGENT 立刻打断正在说的话，否则会被开场旁白压到后面，
@@ -108,8 +187,9 @@ function boot() {
         任务数: s?.tasks.length
       });
 
-      // 环境声：此时音频可能还没解锁，playAmbience 会在解锁后补建
-      pendingAmbience = s?.emitters || [];
+      // 环境声：此时音频可能还没解锁，交给 startAmbienceWhenPossible() 决定时机
+      ambienceEmitters = s?.emitters || [];
+      startAmbienceWhenPossible();
     } else {
       console.info('[main] 尚无场景数据（content/scene1.json），' +
                    '移动与音频模块不会启动。这是 T3 尚未交付时的正常状态。');
@@ -118,21 +198,47 @@ function boot() {
     startLoop();
   });
 
-  // 7) 双模态声音辅助显示：与听觉主流程解耦，读配置失败也只是没有辅助层，
-  //    不影响游戏启动（默认全部关闭，Alt+1/2/3/4 打开字幕/声纹/振动/提示音）。
-  mountSoundDisplay({
-    onEvent: (event) => emit(EVENTS.SOUND_EVENT, event)
-  }).then((handle) => {
-    ctx.soundDisplay = handle;
-    if (typeof window !== 'undefined') window.__soundDisplay = handle;
-    console.info('[main] 声音辅助显示已就绪（默认关闭，Alt+1 字幕 / Alt+2 声纹）');
-  }).catch((err) => {
-    console.warn('[main] 声音辅助显示不可用（不影响游戏）：', err && err.message);
-  });
+  // 7) 双模态声音辅助显示 v2（可选实验层）：?sound=v2 时启用，默认走 legacy。
+  //    与听觉主流程解耦，读配置失败也只是没有辅助层，不影响游戏启动。
+  //    默认全部关闭，Alt+1/2/3/4 打开字幕/声纹/振动/提示音。
+  if (USE_SOUND_V2) {
+    mountSoundDisplay({
+      onEvent: (event) => emit(EVENTS.SOUND_EVENT, event)
+    }).then((handle) => {
+      ctx.soundDisplay = handle;
+      if (typeof window !== 'undefined') window.__soundDisplay = handle;
+      console.info('[main] 声音辅助显示 v2 已就绪（默认关闭，Alt+1 字幕 / Alt+2 声纹）');
+    }).catch((err) => {
+      console.warn('[main] 声音辅助显示 v2 不可用（不影响游戏）：', err && err.message);
+    });
+  }
 }
 
-/** 待建立的环境声源（等音频解锁后补建） */
-let pendingAmbience = [];
+/**
+ * 环境声的启动条件有两个：音频已解锁、场景已载入。两者谁先完成都可能，
+ * 所以统一走这个函数，谁后到谁触发。
+ *
+ * 以前只在解锁回调里建一次：如果那一刻场景还没载入完，pendingAmbience 是空数组，
+ * 环境声永远不会有 —— 玩家听到的是"没有车流"，而车流是这个场景唯一的方向参照。
+ */
+let ambienceEmitters = [];
+let ambienceStarted = false;
+
+function startAmbienceWhenPossible() {
+  if (ambienceStarted || ambienceEmitters.length === 0) return;
+  if (!audio.isReady()) return;
+
+  ambienceStarted = true;
+  const emitters = ambienceEmitters;
+
+  // 等素材加载完再建。见 engine.whenMaterialsReady()：
+  // 不等的话每个声源都会退化成 220Hz 合成嗡鸣（听起来像"没声音"）。
+  audio.whenMaterialsReady().then(() => {
+    const amb = audio.playAmbience(emitters);
+    console.info(`[main] 已建立环境声源 ${amb.created} 个` +
+                 (amb.missing.length ? `（缺失素材：${amb.missing.join(', ')}）` : ''));
+  });
+}
 
 /**
  * 挂一次性监听，在首次用户交互时解锁音频。
@@ -153,12 +259,7 @@ function armAudioUnlock() {
       voice.attachContext(audio.getContext());
       preloadVoice();
 
-      if (pendingAmbience.length > 0) {
-        const amb = audio.playAmbience(pendingAmbience);
-        console.info(`[main] 已建立环境声源 ${amb.created} 个` +
-                     (amb.missing.length ? `（缺失素材：${amb.missing.join(', ')}）` : ''));
-        pendingAmbience = [];
-      }
+      startAmbienceWhenPossible();
     } else {
       console.warn('[main] 音频解锁失败：', r && r.reason);
     }
@@ -215,7 +316,14 @@ async function preloadVoice() {
  */
 async function loadScene() {
   try {
-    const res = await fetch('./content/scene1.json', { cache: 'no-cache' });
+    // 选关：?scene=scene2 → content/scene2.json；缺省 scene1
+    let file = './content/scene1.json';
+    try {
+      const q = new URLSearchParams(location.search).get('scene');
+      if (q && /^[a-z0-9_-]+$/i.test(q)) file = `./content/${q}.json`;
+    } catch (_) {}
+
+    const res = await fetch(file, { cache: 'no-cache' });
     if (!res.ok) return false;
     const json = await res.json();
     const parsed = scene.load(json);
@@ -226,6 +334,20 @@ async function loadScene() {
   } catch (err) {
     console.warn('[main] 载入场景失败：', err.message);
     return false;
+  }
+}
+
+let ambienceSampleTimer = 0;
+
+/** 双模态声音显示的「环境声源」：靠近的 emitters 每 1.2 秒发一条 SoundEvent */
+function sampleAmbientSounds(p) {
+  const cur = scene.getCurrent();
+  if (!cur || !cur.emitters) return;
+  for (const e of cur.emitters) {
+    if (!Array.isArray(e.pos)) continue;
+    const d = Math.hypot(e.pos[0] - p.x, e.pos[1] - p.z);
+    if (d > 14) continue;
+    try { sounds.emitterEvent(p, e); } catch (_) {}
   }
 }
 
@@ -252,6 +374,26 @@ function startLoop() {
 
       const p = player.getState();
       audio.setListener({ x: p.x, z: p.z, heading: p.heading });
+
+      // 随机车辆：推进位置、更新定位声源、必要时按喇叭/判定撞人
+      // 隐藏关卡进行中不再刷车
+      if (!horror.isActive()) traffic.update(dt, p);
+
+      // 隐藏剧情：触发 / 失真音乐 / 撞车 / 逃跑
+      horror.update(dt, p);
+
+      // 盲文关卡：靠近盲文牌/门禁的提示与交互
+      braille.update(dt, p);
+
+      // legacy 双模态声音显示：环境声源周期性采样（同学 / 车流 / 风 / 铃）
+      // v2 的环境声由 sound-event-adapter 在 PLAYER_MOVED 上自己采样
+      if (!USE_SOUND_V2) {
+        ambienceSampleTimer += dt;
+        if (ambienceSampleTimer >= 1.2) {
+          ambienceSampleTimer = 0;
+          sampleAmbientSounds(p);
+        }
+      }
 
       // 路面也每帧同步一次，而不是只依赖 surface:changed 事件。
       //

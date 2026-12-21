@@ -34,6 +34,10 @@ export const CONFIG = Object.freeze({
   CANE_REVERB_FAR: 0.90,        // 8 米处的混响拖尾
   CANE_RANGE: 8.0,              // 最大探测距离
   CANE_HALF_ANGLE: 45,          // 前向锥形半角（度）
+  CANE_COOLDOWN_MS: 300,        // 两次敲击的最小间隔。
+                                // 按住空格时浏览器以 ~30Hz 重复派发 keydown，
+                                // 不加冷却等于每秒敲 30 下：声音叠成一团，
+                                // 视觉上的波每 30ms 被打断重来，看起来像"卡住"。
 
   STEP_INTERVAL_BASE: 0.62,     // 慢速时的步间隔（秒）
   STEP_INTERVAL_MIN: 0.34,      // 最快时的步间隔
@@ -50,6 +54,8 @@ let master = null;
 let clickBuf = null;
 const irCache = new Map();
 let started = false;
+/** 素材预加载的 Promise，供 whenMaterialsReady() 返回 */
+let materialsPromise = null;
 
 /** 活跃声源：id -> { src, panner, gain, meta } */
 const sources = new Map();
@@ -65,6 +71,9 @@ const footsteps = { surface: SURFACES.CONCRETE, speed: 0, timer: 0 };
 
 /** 最近一次探测结果（调试用） */
 let lastProbe = null;
+
+/** 上一次敲杖的时刻，用于防连发 */
+let lastCaneAt = 0;
 
 /** 几何探测函数，由 main.js 注入（避免音频模块依赖世界模块） */
 let probeFn = null;
@@ -113,10 +122,27 @@ export function init() {
   subscribeEvents();
   started = true;
 
-  // 素材异步预加载，不阻塞启动
-  materials.preload(ctx).catch(() => {});
+  // 素材异步预加载，不阻塞启动。
+  // 但【建环境声源时必须等它】—— 否则 getBuffer 拿不到数据，
+  // createSource 会退化成 220Hz 合成嗡鸣，玩家听到的是"没有车流"，
+  // 而车流恰恰是这个场景唯一的方向参照。见 whenMaterialsReady()。
+  materialsPromise = materials.preload(ctx).catch((err) => {
+    console.warn('[T1] 素材预加载异常：', err);
+    return { loaded: [], missing: [] };
+  });
 
   return { ok: true, sampleRate: ctx.sampleRate, state: ctx.state };
+}
+
+/**
+ * 素材预加载完成的 Promise。
+ *
+ * 调用方（main.js）必须在建环境声源前 await 它，
+ * 否则会拿到合成兜底音而不是真实素材。
+ * @returns {Promise<{loaded:string[], missing:string[]}>}
+ */
+export function whenMaterialsReady() {
+  return materialsPromise || Promise.resolve({ loaded: [], missing: [] });
 }
 
 export function isReady() {
@@ -406,6 +432,8 @@ function playFootstep() {
   src.connect(g);
   g.connect(master);
   src.start();
+  // 给双模态声音显示系统（SoundEventBus）发一条脚步事件
+  try { bus.emit('sound:footstep', { surface: footsteps.surface }); } catch (_) {}
   src.onended = () => { try { src.disconnect(); g.disconnect(); } catch (_) {} };
 }
 
@@ -422,6 +450,12 @@ function playFootstep() {
 export function caneProbe(from) {
   if (!ensureReady()) return null;
   if (!from) return null;
+
+  // 防连发：按住空格时 keydown 会以 ~30Hz 重复触发，
+  // 没有这一层，敲击声叠成一团，视觉上的波也永远刚起步就被打断。
+  const nowMs = performance.now();
+  if (nowMs - lastCaneAt < CONFIG.CANE_COOLDOWN_MS) return lastProbe;
+  lastCaneAt = nowMs;
 
   const raw = typeof probeFn === 'function'
     ? probeFn(from, CONFIG.CANE_HALF_ANGLE, CONFIG.CANE_RANGE)
@@ -450,6 +484,13 @@ export function caneProbe(from) {
     distance,
     surface: hit ? (raw.surface ?? null) : null,
     obstacleId: hit ? (raw.obstacleId ?? null) : null,
+    // 这一次敲击是否请求了显像（F 键）。视觉层据此决定要不要消耗一点注意力。
+    visual: !!from.visual,
+    // 敲到的是什么：障碍物贴地，告示牌是浮在 0.85~1.6 米的牌面。
+    // 视觉层（sonar.js）靠这两个值决定轮廓画在哪一仰角上。
+    kind: hit ? (raw.kind ?? 'obstacle') : null,
+    base: hit ? (raw.base ?? 0) : 0,
+    top: hit ? (raw.top ?? 1) : 0,
     bearing: hit ? bearingLabel(raw) : null,
     band: hit ? distanceToBand(distance) : null,
     delay,
@@ -544,6 +585,58 @@ function getImpulse(seconds) {
 
 /* ------------------------- 通用音效 ------------------------- */
 
+/**
+ * 汽车喇叭：两声锯齿波，空间化到车辆位置。
+ *
+ * 由 traffic.js 在车辆接近时调用。作用是让"真的有车开过来"和
+ * "背景里一直在的车流"能被区分开 —— 只靠车流声，玩家分不清。
+ */
+export function playHorn(pos) {
+  if (!ensureReady() || !pos) return;
+
+  const panner = ctx.createPanner();
+  panner.panningModel = 'HRTF';
+  panner.distanceModel = 'inverse';
+  panner.refDistance = CONFIG.REF_DISTANCE;
+  panner.rolloffFactor = CONFIG.ROLLOFF;
+  panner.maxDistance = CONFIG.MAX_DISTANCE;
+  setPannerPosition(panner, pos);
+
+  const t0 = ctx.currentTime;
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(0.0001, t0);
+  g.gain.linearRampToValueAtTime(0.32, t0 + 0.02);
+  g.gain.setValueAtTime(0.32, t0 + 0.26);
+  g.gain.exponentialRampToValueAtTime(0.001, t0 + 0.70);
+
+  const o1 = ctx.createOscillator();
+  o1.type = 'sawtooth';
+  o1.frequency.value = 392;
+
+  const o2 = ctx.createOscillator();
+  o2.type = 'sawtooth';
+  o2.frequency.value = 523;
+
+  o1.connect(g);
+  o2.connect(g);
+  g.connect(panner);
+  panner.connect(master);
+
+  o1.start(t0);
+  o2.start(t0);
+  o1.stop(t0 + 0.75);
+  o2.stop(t0 + 0.75);
+
+  o1.onended = () => {
+    try {
+      o1.disconnect();
+      o2.disconnect();
+      g.disconnect();
+      panner.disconnect();
+    } catch (_) {}
+  };
+}
+
 /** 播放非空间化音效（提示音、碰撞音等） */
 export function playSfx(name, { gain = 0.6 } = {}) {
   if (!ensureReady()) return;
@@ -571,7 +664,7 @@ export function playSfx(name, { gain = 0.6 } = {}) {
 function subscribeEvents() {
   // 敲杖请求（来自 T2 的键盘或语音）
   bus.on(EVENTS.CANE_REQUEST, (p) => {
-    if (p) caneProbe({ x: p.x, z: p.z, heading: p.heading });
+    if (p) caneProbe({ x: p.x, z: p.z, heading: p.heading, visual: !!p.visual });
   });
 
   // 路面变化 → 换脚步音色

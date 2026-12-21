@@ -10,7 +10,11 @@
     { "type": "grass", "rect": [-7.5, -22.5, 3, 12.5] }
   ],
   "obstacles": [
-    { "id": "bikes", "rect": [-0.8, -7.45, 1.6, 1.1], "sfx": "blocked" }
+    { "id": "bikes", "rect": [-0.8, -7.45, 1.6, 1.1], "sfx": "blocked" },
+    { "id": "lamp", "rect": [-2.35, -12.15, 0.3, 0.3], "sfx": "blocked" },
+    { "id": "bin", "rect": [1.7, -18.3, 0.6, 0.6], "sfx": "blocked" },
+    { "id": "planter", "rect": [-3.6, -21.4, 1.2, 1.2] },
+    { "id": "teach_wall", "rect": [-16.6, -25.0, 0.6, 4.0] }
   ],
   "emitters": [
     { "id": "traffic_a", "pos": [3.5, -4], "audio": "traffic_low", "loop": true, "gain": 0.55 },
@@ -25,7 +29,7 @@
   ],
   "tasks": [
     { "id": "bypass_bikes", "type": "avoid", "obstacleId": "bikes", "line": "L_TASK_AVOID" },
-    { "id": "read_bikes_sign", "type": "read", "signId": "sign_bikes", "line": "L_TASK_SIGN" },
+    { "id": "read_bikes_sign", "type": "read", "signId": "sign_bikes" },
     { "id": "reach_teach", "type": "reach", "target": [-15, -23], "radius": 4, "line": "L_TASK_01" }
   ]
 }

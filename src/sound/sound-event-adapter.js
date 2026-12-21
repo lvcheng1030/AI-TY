@@ -4,8 +4,14 @@
  * 现在的游戏还没有"声音事件"这一层，音频是 engine.js 直接合成的。
  * 该适配器把已有的可观察状态翻译成 SoundEvent，喂给 SoundEventBus：
  *   - player:moved  → 脚步声（按路面分类：tactile → 盲道；concrete/grass → 普通）
+ *                     以及场景 emitters 的环境声采样
  *   - cane:probe    → 敲在盲道上的拐杖（导盲砖敲击）
  *   - 场景 emitters → 同学喧嚣 / 车流 / 风（按 sound_map.emitter_map）
+ *   - sound:footstep / sound:horn（engine / traffic 已发出的声音事件）→ 脚步 / 汽车喇叭
+ *
+ * 最后两项是接入小组 main 的兼容路径：v2 声层直接复用已有的
+ * 游戏事件源（engine.js 的每个真实脚步、traffic.js 的真实喇叭），
+ * 因此上线的音频和辅助显示严格同步；不用等自己的节拍器去猜。
  *
  * 它只读状态、只发布事件；不会影响原有音频。默认只在单局进行中产生事件。
  */
@@ -55,6 +61,7 @@ const EMITTER_INTERVALS = {
  * @param {Object} [options.soundMap]
  * @param {Function} [options.now]
  * @param {Function} [options.random]
+ * @param {boolean} [options.useEngineSoundEvents] 默认 true；false 时退回自己的脚步节拍
  * @param {Object} [options.bus] 事件总线（默认 core/bus.js，测试可注入）
  * @param {Object} [options.playerModule]
  * @param {Object} [options.sceneModule]
@@ -72,6 +79,9 @@ export function createSoundEventAdapter(options = {}) {
   const bus = options.bus || gameBus;
   const playerModule = options.playerModule || defaultPlayer;
   const sceneModule = options.sceneModule || defaultScene;
+  // true：脚步由 engine 的 sound:footstep 驱动（与真实音频严格同步）
+  // false：退回到按速度估算步频（无 engine 的环境/历史用法）
+  const useEngineSoundEvents = options.useEngineSoundEvents !== false;
 
   let active = false;
   let lastStepAt = 0;
@@ -100,8 +110,8 @@ export function createSoundEventAdapter(options = {}) {
     return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : min;
   }
 
-  function publishFootstep(p, nowMs) {
-    const surface = String(p.surface || 'concrete');
+  function publishFootstep(p, nowMs, surfaceOverride) {
+    const surface = String(surfaceOverride || p.surface || 'concrete');
     const base = SURFACE_FEATURES[surface] || SURFACE_FEATURES.concrete;
     const features = { ...base, surfaceType: surface };
     const cls = classifier.classify(features);
@@ -132,19 +142,56 @@ export function createSoundEventAdapter(options = {}) {
     if (!p) return;
     const nowMs = now();
 
-    // 脚步节拍与 engine.js 一致（0.62s 慢速 → 0.34s 快速）
-    const speed = Number(p.speed) || 0;
-    if (speed > 0.05) {
-      const interval = 0.62 - 0.28 * Math.min(1, speed / 1.2);
-      if (!lastStepAt || nowMs - lastStepAt >= interval * 1000) {
-        lastStepAt = nowMs;
-        publishFootstep(p, nowMs);
+    // 脚步：
+    //   默认由 engine 的 sound:footstep 触发（与真实脚步音频一一对应）；
+    //   只有 useEngineSoundEvents=false 时才用按速度估算的节拍。
+    if (!useEngineSoundEvents) {
+      const speed = Number(p.speed) || 0;
+      if (speed > 0.05) {
+        const interval = 0.62 - 0.28 * Math.min(1, speed / 1.2);
+        if (!lastStepAt || nowMs - lastStepAt >= interval * 1000) {
+          lastStepAt = nowMs;
+          publishFootstep(p, nowMs);
+        }
+      } else {
+        lastStepAt = 0;
       }
-    } else {
-      lastStepAt = 0;
     }
 
     tickEmitters(p, nowMs);
+  }
+
+  /** engine.js 每次真正播放一步时发出 → 直接映射成盲道/普通脚步事件 */
+  function onEngineFootstep(payload) {
+    if (!active) return;
+    const p = safePlayer();
+    if (!p) return;
+    publishFootstep(p, now(), payload && payload.surface);
+  }
+
+  /** traffic.js 的喇叭事件 → 汽车喇叭 SoundEvent（带真实位置/方向） */
+  function onHorn(payload) {
+    if (!active) return;
+    const p = safePlayer();
+    if (!p) return;
+    const car = payload || {};
+    const pos = {
+      x: Number.isFinite(Number(car.x)) ? Number(car.x) : p.x,
+      z: Number.isFinite(Number(car.z)) ? Number(car.z) : p.z - 5
+    };
+    const nowMs = now();
+    emit({
+      category: 'car_horn',
+      subCategory: car.long ? 'long' : 'short',
+      sourceName: '汽车',
+      actionText: car.long ? '长按喇叭' : '鸣笛',
+      directionAngle: bearingTo({ x: p.x, z: p.z }, Number(p.heading) || 0, pos),
+      distance: dist({ x: p.x, z: p.z }, pos),
+      intensity: 0.95,
+      confidence: 0.95,
+      surfaceType: 'unknown',
+      sourcePosition: pos
+    }, nowMs);
   }
 
   function emitterSubCategory(category, state) {
@@ -253,6 +300,12 @@ export function createSoundEventAdapter(options = {}) {
   }));
   offs.push(bus.on(EVENTS.PLAYER_MOVED, onPlayerMoved));
   offs.push(bus.on(EVENTS.CANE_PROBE, onCaneProbe));
+  if (useEngineSoundEvents) {
+    // 兼容小组 main 的既有事件源（engine.js / traffic.js）。
+    // v2 声层直接消费这两个事件，不另外造一份脚步声/喇叭声。
+    offs.push(bus.on('sound:footstep', onEngineFootstep));
+    offs.push(bus.on('sound:horn', onHorn));
+  }
 
   return {
     get active() { return active; },

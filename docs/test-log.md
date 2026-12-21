@@ -8,6 +8,43 @@
 
 ---
 
+## T-013 · 321 剧情字幕（点击类交互叙事）
+
+| 项 | 值 |
+| --- | --- |
+| 日期 | 2026-12-21 |
+| 来源 | 需求：以 321 为剧情，模仿点击类交互游戏，字幕形式显示 |
+| 验证 | 无头 Edge 走完整个 321 关，15/15 通过 |
+
+### 一、做了什么
+
+- 新增 `content/story321.json`：开场 7 句 + 结局 12 句。
+- 新增 `src/ui/story.js`：字幕播放器。点击 / 空格 / 回车 / → 推进；
+  打字时先补全、再换句；Esc 或「跳过剧情」可跳过；播放期间捕获并吃掉键盘。
+- 进入「盲文阅览室」后，`SESSION_START` 自动播开场字幕；
+  门打开后，`braille.js` 在 `emit(TASK_DONE)` 之前调用 `story.playOutro()`
+  —— 否则 session 的 5 秒自动结算会在字幕播到一半时切走。
+
+### 二、验证结果 15/15
+
+| 检查项 | 实测 |
+| --- | --- |
+| 开场字幕出现，第 1 句，进度 1/7 | ✅ |
+| 剧情播放时按 W 不动 | ✅ (0,0) → (0,0) |
+| 点击进第 2 句 → 再点补全 → 空格进第 3 句 | ✅ |
+| 开场字幕播完 | ✅ 10 次点击 |
+| 播完后按 W 可以走 | ✅ 0.94 米 |
+| 门禁按 E + 输入 321 → 结局字幕（1/12，「咔哒」） | ✅ |
+| 结局字幕播完 → 进入结算页 | ✅ result |
+| 运行期异常 | 0 |
+
+### 三、顺带发现
+
+`speakIntro()` 原来不论哪个场景都会播 L_INTRO_01..03（「你正站在宿舍门口……」）。
+进了盲文阅览室后这句是错的；现在 321 关跳过这段旁白，由开场字幕承担。
+
+---
+
 ## T-012 · 自行车提前到 5 秒处，撞击后加语音提示
 
 | 项 | 值 |
@@ -887,19 +924,22 @@ T4 只拥有 `asr.js` / `intents.js` / `intents.cases.json`，
 
 ---
 
-## 2026-12-21 · 双模态声音辅助显示（Part A 字幕 / Part B 声纹）
+## 2026-12-21 · 双模态声音辅助显示 v2（Part A 字幕 / Part B 声纹）+ 与 legacy 兼容
 
-**环境**：Windows；Node 24.22.3；Edge 无头模式；本地静态服务器 `127.0.0.1:8765`。
+**环境**：Windows；Node 24.22.3；Edge 无头模式；本地静态服务器 `127.0.0.1:8766`。
+**合并基线**：`origin/main` = `b46aa10`（含队友 legacy `soundHud`、恐怖关、盲文、小地图、剧情）。
 
 | 检查 | 结果 |
 | --- | --- |
-| `node --test`（6 个声音相关测试文件） | **29 / 29 通过** |
-| `node --experimental-test-coverage --test ...` | 行覆盖率 81.96%（`SoundEventBus` 92.9%、`BlindPathClassifier` 100%、`WaveformEnvelope` 97.6%） |
+| `node --test`（7 个声音相关测试文件，含新增的 adapter 测试） | **32 / 32 通过** |
+| `node --experimental-test-coverage --test ...` | 行覆盖率 74.70%（新增的 adapter 把 scene/player 的默认 import 也纳入统计） |
+| `tests/sound-event-adapter.test.js` | 真实 `sound:footstep` → 盲道/普通脚步；`sound:horn` → 汽车喇叭（带方向/距离/长按）；emitter 采样 |
 | 手动测试台 `tests/dual-mode-lab.html?auto=all`（无头 Edge） | 无 JS 错误；字幕 4 行、声纹 4 项；字幕分别为 `汽车：警示鸣笛 >`、`【盲道】脚步声 >`、`< 同学：喧闹`、`^ 人行道：脚步声`；盲道项 `data-blind=1`、双环/点阵/菱形 |
-| 游戏主页启动（无头 Edge，5 秒虚拟时间） | 无 JS 错误；`snd-subtitles` / `snd-soundprint` 覆盖层已挂载（默认关闭、隐藏）；开始页出现 Alt+1/2 提示 |
+| 游戏主页启动 · 默认 legacy（无头 Edge，6 秒） | 无 JS 错误；`#sound-subtitles` 由 legacy 创建；没有 v2 的 `snd-subtitles`；默认流程不变 |
+| 游戏主页启动 · `?sound=v2`（无头 Edge，6 秒） | 无 JS 错误；v2 的 `snd-subtitles` / `snd-soundprint` / `snd-a11y-panel` 已挂载；没有 legacy 的 `#sound-subtitles` |
 | 原有测试页 `tests/world.test.html`、`tests/intents.test.html` | 均显示“全部通过”，无回归 |
 
-**据此确认**：Part A/B 共用 `SoundEventBus`、盲道与普通脚步不合并、未知路面只判疑似、开关互相独立。
+**据此确认**：两套双模态实现不会同时初始化（`?sound=v2` 切换）；v2 直接消费 `engine.js` / `traffic.js` 的真实脚步与喇叭事件；盲道与普通脚步不合并、未知路面只判疑似、开关互相独立。
 
 **仍待人工复核**：真实视觉可读性（1366×768 下声纹弧/标签是否重叠）、真实耳机下盲道与普通脚步的听感差异，以及振动/提示音在真机上的强度。
 

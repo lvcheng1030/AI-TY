@@ -38,8 +38,20 @@ npx --yes serve . -l 8000
 
 ## 双模态声音辅助显示（Part A 字幕 + Part B 声纹）
 
-默认体验仍是「全黑 + 听觉/触觉」。下面的两层是**可选辅助显示**，默认关闭、
-可各自独立开关、也可同时开启；都关掉时游戏照常运行 —— 不是纯视觉依赖。
+默认体验仍是「全黑 + 听觉/触觉」。辅助显示**默认关闭**、可各自独立开关、也可同时开启；
+都关掉时游戏照常运行 —— 不是纯视觉依赖。
+
+仓库里现在有两套可切换的双模态实现。它们共用同一批声音事件源，但**只初始化一套**，
+不会叠出两层字幕/声纹：
+
+| 实现 | 代码 | 启用方式 | 开关 | 说明 |
+| --- | --- | --- | --- | --- |
+| **legacy（默认）** | `src/ui/soundHud.js` + `src/audio/soundEvents.js` + `content/sound-config.json` | 直接打开游戏 | `V` / `B` / `N` / `M` | 小组 `main` 原有实现，有右上角控制面板 |
+| **v2（本次）** | `src/core/` + `src/part-a-subtitles/` + `src/part-b-soundprint/` + `src/sound/` + `src/config/` | 地址后加 `?sound=v2` | `Alt`+`1/2/3/4` | YAML 配置驱动、带 32 个 Node 单测与 CI、右上角控制面板 |
+
+> 下文架构、规范文档与「新增声音类别」教程描述的是 **v2**；legacy 的说明在
+> [docs/sound-hud.md](docs/sound-hud.md)。两套不会同时挂载，所以不会重复显示。
+> 默认保留 legacy 是为了让小组现有流程零回归；需要把 v2 设为默认的话改一行开关即可。
 
 | 层 | 像什么 | 打开方式 |
 | --- | --- | --- |
@@ -47,14 +59,14 @@ npx --yes serve . -l 8000
 | Part B 声纹 HUD | 《三角洲行动》方向声纹：360° 方位弧 + 波形包络 + 距离衰减 | `Alt`+`2` |
 
 另有 `Alt`+`3` 盲道振动、`Alt`+`4` 高优先级/盲道提示音（同样默认关闭）。
-开关状态保存在 `localStorage`（键 `aity.soundA11y.v1`）。
+开关状态保存在 `localStorage`（v2 键 `aity.soundA11y.v1`；legacy 键 `blindbox.a11y.v1`）。
 浏览器控制台里可用 `window.__soundDisplay` 直接操作 `soundBus` / `accessibility`。
 
 ### 架构
 
 ```
-游戏状态（player / cane / scene emitters）
-                │  publish(SoundEvent)
+player / cane / scene emitters + engine 的 sound:footstep + traffic 的 sound:horn
+                │  SoundEventAdapter → publish(SoundEvent)
                 ▼
         SoundEventBus  ── Deduplicator（同类短时合并）/ TTL / 事件上限
                 │ getActive()
@@ -89,6 +101,7 @@ Part A 与 Part B 只共享 `SoundEventBus`，互不 import；开哪个、开不
 ```bash
 python -m http.server 8000
 # 游戏: http://localhost:8000
+# v2 声层: http://localhost:8000/?sound=v2
 # 手动验证台: http://localhost:8000/tests/dual-mode-lab.html
 
 npm test               # 只用 Node 内置 test runner，无需 npm install
@@ -132,9 +145,10 @@ npm run test:coverage  # 带覆盖率
 
 ### 已知边界（如实记录）
 
-- **当前场景没有汽车喇叭音源**：`content/scene1.json` 的 emitters 只有 crowd / traffic_low / wind，
-  `assets/amb/` 里也没有 horn 音频。四类里的「汽车喇叭」用测试台与单测验证；
-  以后在场景里加一个音频/事件源并映射到 `car_horn`（或加 `emitter.audio = car_horn` 的素材映射）即自动显示。
+- **两套实现共存方式是"切换"而不是"叠加"**：`main.js` 用 `?sound=v2` 判断只初始化一套；
+  v2 会消费 `engine.js` 的 `sound:footstep` 与 `traffic.js` 的 `sound:horn` 事件，
+  所以游戏里真实响起的脚步/喇叭会同步出现在 v2 字幕与声纹里，不会出现"有提示没声音"。
+  如果你的浏览器地址里没有 `?sound=v2`，看到的仍是 legacy（标题和快捷键也不同）。
 - **实时游戏流程里不会自然出现「疑似」**：玩家路面由 `player.js` 直接给出（tactile / concrete / grass），
   分类器按路面即可确认；「疑似」只在路面未知（例如未来的纯音频识别）时出现，测试台里可手动验证。
 - Part A 的 `aria-live` 设为 `off`：它面向视觉辅助，屏幕阅读器播报仍走原来的 `ui/a11y.js`，

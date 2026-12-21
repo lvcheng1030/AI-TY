@@ -18,6 +18,86 @@ import { createSoundEventAdapter } from './sound-event-adapter.js';
 let mounted = null;
 
 /**
+ * v2 辅助层的屏幕开关面板（右上角）。
+ * legacy 有它自己的面板；v2 启用时 legacy 不初始化，所以这里补一个等价入口，
+ * 键盘 Alt+1/2/3/4 仍然可用。
+ */
+function createControlPanel(doc, accessibility, config, onChange) {
+  const styleId = 'snd-a11y-panel-style';
+  if (!doc.getElementById(styleId)) {
+    const style = doc.createElement('style');
+    style.id = styleId;
+    style.textContent = `
+.snd-a11y-panel {
+  position: fixed; top: 12px; right: 12px; z-index: 80;
+  margin: 0; padding: 6px 8px 7px;
+  display: flex; flex-wrap: wrap; gap: 4px 10px;
+  align-items: center;
+  background: rgba(8, 10, 14, 0.62);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 6px;
+  color: #f2f4f8;
+  font: 12px/1.4 -apple-system, "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
+  pointer-events: auto;
+}
+.snd-a11y-panel legend {
+  padding: 0 4px; font-size: 11px; color: rgba(242, 244, 248, 0.72);
+}
+.snd-a11y-panel label { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
+.snd-a11y-panel input { margin: 0; }
+`;
+    doc.head.appendChild(style);
+  }
+
+  const shared = config || {};
+  const shortcuts = shared.shortcuts || {};
+  const panel = doc.createElement('fieldset');
+  panel.className = 'snd-a11y-panel';
+  panel.setAttribute('aria-label', '声音辅助显示开关');
+  const legend = doc.createElement('legend');
+  legend.textContent = '声音辅助';
+  panel.appendChild(legend);
+
+  const boxes = {};
+  const items = [
+    ['subtitles', '字幕'],
+    ['soundprint', '声纹'],
+    ['vibration', '振动'],
+    ['audioCue', '提示音']
+  ];
+  for (const [name, label] of items) {
+    const wrap = doc.createElement('label');
+    const input = doc.createElement('input');
+    input.type = 'checkbox';
+    input.dataset.sndToggle = name;
+    input.title = shortcuts[name] || '';
+    input.addEventListener('change', () => accessibility.setEnabled(name, input.checked));
+    wrap.appendChild(input);
+    wrap.appendChild(doc.createTextNode(label));
+    panel.appendChild(wrap);
+    boxes[name] = input;
+  }
+
+  function sync(state) {
+    for (const name of Object.keys(boxes)) boxes[name].checked = !!state[name];
+  }
+  sync(accessibility.getState());
+  accessibility.onChange = (state) => {
+    sync(state);
+    if (typeof onChange === 'function') onChange(state);
+  };
+  doc.body.appendChild(panel);
+
+  return {
+    el: panel,
+    sync,
+    destroy() {
+      if (panel.parentNode) panel.parentNode.removeChild(panel);
+    }
+  };
+}
+
+/**
  * @param {Object} [options]
  * @param {Document} [options.doc]
  * @param {Window} [options.win]
@@ -73,9 +153,14 @@ export async function mountSoundDisplay(options = {}) {
     subtitleRenderer,
     soundprintRenderer,
     config: configs.soundMap.accessibility || {},
-    storage,
-    onChange: options.onAccessibilityChange
+    storage
   });
+  const controlPanel = createControlPanel(
+    doc,
+    accessibility,
+    configs.soundMap.accessibility || {},
+    options.onAccessibilityChange
+  );
   const detachKeyboard = accessibility.attachKeyboard(win);
 
   const adapter = createSoundEventAdapter({
@@ -107,6 +192,7 @@ export async function mountSoundDisplay(options = {}) {
     subtitleRenderer,
     soundprintRenderer,
     accessibility,
+    controlPanel,
     adapter,
     configs,
     update() {
@@ -120,6 +206,7 @@ export async function mountSoundDisplay(options = {}) {
       detachKeyboard();
       adapter.dispose();
       accessibility.destroy();
+      controlPanel.destroy();
       subtitleRenderer.destroy();
       soundprintRenderer.destroy();
       mounted = null;

@@ -20,6 +20,8 @@
 
 适配器（`src/sound/sound-event-adapter.js`）在游戏里按真实状态填充这些特征：
 tactile → sharp/high/clickiness 0.95；concrete → soft/mid/0.3；grass → soft/low/0.15。
+脚步由 `engine.js` 的 `sound:footstep` 事件驱动（与真实脚步音频严格同步），
+喇叭由 `traffic.js` 的 `sound:horn` 驱动 —— 这是 v2 与小组 `main` 现有事件源的兼容接线。
 
 ## 2. 决策规则（宁可不报，不可误报）
 
