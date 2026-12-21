@@ -6,6 +6,31 @@
 >
 > 只记真实发生的事。没测的不要写；测了但还没结论的，就写"待补"。
 
+
+## T-018 · 盲道声纹方向：沿盲道走向 + 转身即时刷新
+
+| 项 | 值 |
+| --- | --- |
+| 日期 | 2026-12-21 23:10 |
+| 方式 | Node 断言 + 无头 Edge 实测（默认 v2 声层 + ?sound=legacy 旧声层） |
+| 测试人 | xiaoao |
+| 对象 | `src/sound/sound-event-adapter.js`（v2）、`src/audio/soundEvents.js`（legacy）、`src/main.js` |
+
+### 结果
+
+| 验证项 | 实测 |
+| --- | --- |
+| 方向随盲道 | 站在盲道上 heading 0 → 声纹 0°；原地转到 heading 90 → 一帧内变 -90°（盲道在左侧） |
+| 刷新速度 | 转身后 ≤ 100ms 生效（v2 每帧刷新；legacy 走 main.js 每帧刷新），此前要等下一步脚步声（最多 1.1s） |
+| 拐杖探测方位 | v2 的 cane 事件仍保留探测方位（左/前/右），不被盲道走向覆盖 |
+| 回归 | 普通脚步保持 0°；离开盲道后敲杖回 0°；Node 断言 9/9；控制台零错误 |
+
+### 据此作出的改进
+
+1. v2 适配器新增 `blindPathAngle` / `refreshActiveBlindDirections`，`footstep_blind` 每帧对齐盲道走向；
+2. legacy `soundEvents.js` 同样处理（含 `tactile_turn`），`main.js` 每帧调用 `refreshBlindDirections`；
+3. `docs/sound-hud.md` 与 `docs/soundprint-hud.md` 各补第 9 节说明。
+
 ---
 
 ## T-018 · 三关剧情串线：夜路 → 321 → 西门外

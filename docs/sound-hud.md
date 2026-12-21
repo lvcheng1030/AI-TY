@@ -157,3 +157,16 @@ interface SoundEvent {
 
 - `_snd_test.mjs`：13 项（分类 / 去重 / 方向箭头 / TTL / 包络 / schema）全过
 - `_hud_test.mjs`：8 项（开关默认关闭、字幕文本、盲道 class、单独关闭）全过
+
+---
+
+## 9. 盲道声纹的方向（2026-12-21，legacy 声层）
+
+盲道脚步（`blindpath` / `tactile_turn`）和在盲道上敲杖（`cane`）的方向弧不再固定指正前，
+而是顺着最近一段盲道的走向（相对玩家朝向折回 -90°..90°）。
+
+- 实现：`sounds.blindPathAngle(playerState)`；在 `footstepEvent`（盲道与提示砖）和
+  `caneEvent`（站在盲道上时）里使用；
+- 反应速度：`main.js` 每帧调用 `sounds.refreshBlindDirections(playerState)` 重算活跃盲道事件的方向，
+  原地转身时声纹下一帧就跟上，不再等下一步脚步声（此前最多滞后 1.1 秒）；
+- 普通脚步、离盲道时的敲杖仍为 0（不表达方向）。
