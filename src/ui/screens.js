@@ -896,12 +896,7 @@ function enterResult() {
 function fillResult(r) {
   const done = r.tasksTotal > 0 ? `${r.tasksDone} / ${r.tasksTotal}` : `${r.tasksDone}`;
 
-  setText(
-    S.els.resLine,
-    r.completed
-      ? '你走到了教学楼门口。这一局，走完了。'
-      : '这一局在这里结束。没走完也没关系 —— 换一局再来。'
-  );
+  setText(S.els.resLine, resultLine(r));
 
   const rows = [
     ['用时', formatTime(r.elapsed)],
@@ -920,6 +915,25 @@ function fillResult(r) {
     dd.textContent = value;
     dl.append(dt, dd);
   }
+}
+
+/**
+ * 结算页的那句收尾文案。三关串成一条线：
+ *   夜路（去教学楼取借阅条）→ 阅览室（查旧资料）→ 西门外（旧资料的最后一页）
+ */
+function resultLine(r) {
+  const cur = scene.getCurrent();
+  const sid = cur && cur.id;
+
+  if (!r.completed) return '这一局在这里结束。没走完也没关系 —— 换一局再来。';
+
+  if (sid === 'dorm_to_teach') {
+    return '你走到了教学楼门口。值班室没人，门边的盲文便条写着：资料在盲文阅览室。';
+  }
+  if (sid === 'braille_reading_room') {
+    return '阅览室的门开了。磁带停了，那份旧资料的最后一页还空着。';
+  }
+  return '你走到了教学楼门口。这一局，走完了。';
 }
 
 function summaryText(r) {
