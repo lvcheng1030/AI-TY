@@ -18,6 +18,7 @@
 
 import { bus } from '../core/bus.js';
 import { EVENTS } from '../core/contracts.js';
+import * as player from '../world/player.js';
 
 /* ------------------------- 参数 ------------------------- */
 
@@ -90,7 +91,21 @@ function onStart() {
   trail = [];
   last = null;
   if (fadeTimer) { clearTimeout(fadeTimer); fadeTimer = 0; }
-  if (canvas) canvas.style.opacity = '0';
+
+  // 开局先把小地图亮出来（带当前朝向箭头），2 秒后再让位给黑屏；
+  // 之前只有「动一下」才会出现，很多玩家根本没发现左上角有这个东西。
+  try {
+    const p = player.getState();
+    last = { x: p.x, z: p.z, heading: typeof p.heading === 'number' ? p.heading : 0 };
+    pushPoint(p.x, p.z);
+    draw();
+  } catch (_) {}
+
+  if (canvas) canvas.style.opacity = '1';
+  fadeTimer = setTimeout(() => {
+    fadeTimer = 0;
+    if (canvas) canvas.style.opacity = '0';
+  }, FADE_AFTER_MS + 400);
 }
 
 function onEnd() {
