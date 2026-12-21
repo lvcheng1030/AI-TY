@@ -1046,6 +1046,56 @@ function buildTactile(scene) {
     parts.push({ mesh: yellow.build(), color: [0.80, 0.66, 0.28], glow: 0.05 });
   }
 
+  // —— 环境地面：混凝土 / 草地 ——
+  // 以前敲杖只照得亮盲道砖，一离开盲道就"没有环境"了。
+  // 现在把 scene.json 里所有 rect 类型的地面也铺成 2m 见方的格子，
+  // 由 sonar 的 reveal 半径一起点亮（比盲道砖照得远：整圈 CANE_RANGE）。
+  const groundConcrete = new Builder();
+  const groundGrass = new Builder();
+  const CELL = 2.0;
+  const GAP = 0.06;
+
+  for (const r of (scene.rects || [])) {
+    if (!r || !Array.isArray(r.rect)) continue;
+    const [rx, rz, rw, rh] = r.rect;
+    if (!(rw > 0) || !(rh > 0)) continue;
+
+    let b = null;
+    if (r.type === 'concrete') b = groundConcrete;
+    else if (r.type === 'grass') b = groundGrass;
+    if (!b) continue;
+
+    const cols = Math.max(1, Math.ceil(rw / CELL));
+    const rows = Math.max(1, Math.ceil(rh / CELL));
+    const cw = rw / cols;
+    const ch = rh / rows;
+
+    for (let i = 0; i < cols; i++) {
+      for (let j = 0; j < rows; j++) {
+        const x0 = rx + i * cw + GAP / 2;
+        const z0 = rz + j * ch + GAP / 2;
+        const x1 = rx + (i + 1) * cw - GAP / 2;
+        const z1 = rz + (j + 1) * ch - GAP / 2;
+        b.quad([x0, 0.003, z0], [x0, 0.003, z1], [x1, 0.003, z1], [x1, 0.003, z0]);
+      }
+    }
+  }
+
+  const gcMesh = groundConcrete.build();
+  if (gcMesh.count > 0) {
+    parts.push({
+      mesh: gcMesh, color: [0.50, 0.58, 0.70], glow: 0.02,
+      ground: true, alphaMul: 0.55
+    });
+  }
+  const ggMesh = groundGrass.build();
+  if (ggMesh.count > 0) {
+    parts.push({
+      mesh: ggMesh, color: [0.30, 0.58, 0.38], glow: 0.02,
+      ground: true, alphaMul: 0.55
+    });
+  }
+
   return parts;
 }
 

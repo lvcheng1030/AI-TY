@@ -475,7 +475,9 @@ function drawGroundReveal(now) {
   const radius = Math.min(CANE_RANGE * ease, GROUND_TACTILE_R);
 
   for (const part of parts) {
-    webgl.drawMesh(part.mesh, part.color, part.glow, alpha, radius);
+    // 地面（混凝土/草地）照满整圈；盲道砖只在脚边 3 米内亮
+    const r = part.ground ? CANE_RANGE * ease : Math.min(CANE_RANGE * ease, GROUND_TACTILE_R);
+    webgl.drawMesh(part.mesh, part.color, part.glow, alpha * (part.alphaMul || 1), r);
   }
 }
 

@@ -279,7 +279,6 @@ function startChaos(p) {
   startChaosAudio(p);
   showBlood();
   showRunText();
-  randomizePosition(p);
 
   console.info('[horror] 冲突声四起 —— 跑');
 }
@@ -292,31 +291,6 @@ function escape() {
   showEnding();
 
   console.info('[horror] 回到盲道，演出结束');
-}
-
-/** 撞车后把玩家丢在附近一小块随机区域；避免直接落在盲道 / 入口上 */
-function randomizePosition(p) {
-  let target = null;
-
-  for (let i = 0; i < 12; i++) {
-    const ang = Math.random() * Math.PI * 2;
-    const r = 2.4 + Math.random() * 1.6;
-    const x = p.x + Math.cos(ang) * r;
-    const z = p.z + Math.sin(ang) * r;
-
-    if (scene.onTactile({ x, z })) continue;
-    if (Math.hypot(x - entry.x, z - entry.z) < 3.2) continue;
-    target = { x, z };
-    break;
-  }
-
-  if (!target) {
-    const ang = Math.random() * Math.PI * 2;
-    target = { x: p.x + Math.cos(ang) * 3, z: p.z + Math.sin(ang) * 3 };
-  }
-
-  const heading = p.heading + (Math.random() - 0.5) * 40;
-  player.teleport(target.x, target.z, heading);
 }
 
 /* ------------------------- 重置 ------------------------- */
@@ -495,7 +469,7 @@ function startDrone() {
   lp.Q.value = 3;
 
   const shaper = ac.createWaveShaper();
-  shaper.curve = makeCurve(6);
+  shaper.curve = makeCurve(2.5);
   shaper.oversample = '2x';
 
   const o1 = ac.createOscillator();
@@ -527,7 +501,7 @@ function startDrone() {
 
   const nf = ac.createBiquadFilter();
   nf.type = 'bandpass';
-  nf.frequency.value = 1300;
+  nf.frequency.value = 900;
   nf.Q.value = 1.1;
 
   const ng = ac.createGain();
@@ -553,11 +527,12 @@ function setDroneLevel(level) {
   if (!drone || !ac) return;
 
   const t = ac.currentTime;
-  const g = 0.035 + 0.33 * level;
+  // 音量收着走：原来到顶 0.365 + 低通 1290Hz，后半段又响又躁。
+  const g = 0.03 + 0.13 * level;
 
   drone.out.gain.setTargetAtTime(g, t, 0.25);
-  drone.lp.frequency.setTargetAtTime(190 + 1100 * level * level, t, 0.3);
-  drone.ng.gain.setTargetAtTime(0.012 + 0.10 * level, t, 0.3);
+  drone.lp.frequency.setTargetAtTime(170 + 380 * level, t, 0.3);
+  drone.ng.gain.setTargetAtTime(0.008 + 0.03 * level, t, 0.3);
   drone.o1.frequency.setTargetAtTime(55 * (1 + 0.12 * level), t, 0.4);
   drone.o2.frequency.setTargetAtTime(55.9 * (1 + 0.12 * level), t, 0.4);
 }
@@ -675,7 +650,7 @@ function startChaosAudio(p) {
   sirenF.Q.value = 1.2;
 
   const sirenG = ac.createGain();
-  sirenG.gain.value = 0.09;
+  sirenG.gain.value = 0.055;
 
   sirenOsc.connect(sirenF);
   sirenF.connect(sirenG);
@@ -688,9 +663,9 @@ function startChaosAudio(p) {
 
   // 议论声：用现成的 crowd 素材，几个人围在附近
   const spots = [
-    { x: p.x + 3.0, z: p.z - 2.5, gain: 0.95 },
-    { x: p.x - 2.5, z: p.z + 3.0, gain: 0.8 },
-    { x: p.x + 1.0, z: p.z + 4.0, gain: 0.7 }
+    { x: p.x + 3.0, z: p.z - 2.5, gain: 0.62 },
+    { x: p.x - 2.5, z: p.z + 3.0, gain: 0.5 },
+    { x: p.x + 1.0, z: p.z + 4.0, gain: 0.42 }
   ];
 
   for (const sp of spots) {
@@ -708,7 +683,7 @@ function startChaosAudio(p) {
     pos: { x: p.x + 5, z: p.z - 1 },
     audio: 'traffic_low',
     loop: true,
-    gain: 0.7,
+    gain: 0.45,
     allowBehind: true
   });
   if (carId) chaosSources.push(carId);
