@@ -76,19 +76,6 @@ const SURFACE_LABELS = {
 };
 
 /**
- * 降级面板的四个指令。
- *
- * text 用的是 T4 同义词表里的标准说法 —— 按钮不该依赖"猜一猜哪句能被听懂"，
- * 所以这里不写「走」这种含糊的词，直接给能精确命中（得分 1.0）的整句。
- */
-const PANEL_COMMANDS = [
-  { key: '1', label: '前进', text: '往前走' },
-  { key: '2', label: '向左', text: '向左走' },
-  { key: '3', label: '向右', text: '向右走' },
-  { key: '4', label: '读牌', text: '帮我读一下前方告示牌' }
-];
-
-/**
  * 非游戏屏幕上必须拦下的键。
  *
  * 为什么需要这道闸门：T2 的 player.js 在 init() 时把键盘挂到了 window 上
@@ -492,7 +479,7 @@ function wireEvents() {
   E.againBtn.addEventListener('click', () => show('game'));
   E.homeBtn.addEventListener('click', () => show('start'));
 
-  /* —— 键盘（游戏内数字键与 Esc） —— */
+  /* —— 键盘（游戏内 Esc；数字键留给答题 / 门禁，不再做全局指令） —— */
   window.addEventListener('keydown', onGlobalKeyDown);
 
   /* —— 总线 —— */
@@ -754,7 +741,7 @@ function enterGame() {
 
   announce(
     `游戏开始。场景：${S.sceneTitle || '未载入'}。` +
-    '屏幕是黑的。用 W 前进，空格敲杖，按住 T 说话。'
+    '屏幕是黑的。W 前进，空格敲杖，F 显像，E 触摸 / 读牌，H 盲文对照表，按住 T 说话。'
   );
 }
 
@@ -862,8 +849,8 @@ function setPanelOpen(open) {
   // 只在"真的展开了"时播报：进入游戏时的复位不该念一遍。
   if (next && changed) {
     announce(
-      '指令面板已展开。数字键：1 前进，2 向左，3 向右，4 读牌。按 H 可开关盲文对照表。' +
-      '也可以按住说话，或者直接打字。'
+      '指令面板已展开。点按钮发指令，也可以按住说话，或者直接打字。' +
+      '按 E 触摸、读牌；按 H 开关盲文对照表。'
     );
   }
 }
@@ -902,11 +889,8 @@ function onGlobalKeyDown(e) {
     return;
   }
 
-  const cmd = PANEL_COMMANDS.find((c) => c.key === e.key);
-  if (cmd) {
-    e.preventDefault();
-    sendCommand(cmd.text, 'button');
-  }
+  // 数字键 1–4 不再做全局指令：1/2/3 要留给盲文答题，0–9 要留给门禁输密码；
+  // 右下角面板按钮、打字与语音指令仍然可用。E 键的「触摸」在 game/touch.js。
 }
 
 /* ------------------------------------------------------------
@@ -1311,45 +1295,8 @@ const TEMPLATE = `
 
   <div class="t6-step" data-step="0">
     <p class="t6-lead">屏幕一直是黑的。这不是故障 —— 你只有耳朵，和一张嘴。</p>
-    <h2>开始之前</h2>
-    <ul class="t6-list">
-      <li>戴上耳机。外放听不出方向，这一局等于白玩。</li>
-      <li>屏幕不会亮，别盯着看 —— 抬头，用耳朵。</li>
-      <li>整局大约一分钟：从宿舍门口走到教学楼。</li>
-      <li>告示牌不会念中文：牌面是盲文点阵（拼音字母和数字）。按 <kbd>H</kbd> 随时翻开「盲文对照表」，自己对照翻译；读牌后从 3 个中文选项里选出它的意思。</li>
-    </ul>
-  </div>
-
-  <div class="t6-step" data-step="1" hidden>
-    <h2>走路 · 敲杖 · 说话 · 读牌</h2>
-    <ul class="t6-list">
-      <li>走路：<kbd>W</kbd> 前进，<kbd>S</kbd> 后退，<kbd>A</kbd> 左转，<kbd>D</kbd> 右转。按住不放是连续走。</li>
-      <li>敲杖：<kbd>空格</kbd>。回声里带着距离 —— 越远，回得越晚、拖得越长。</li>
-      <li>说话：按住 <kbd>T</kbd>，说「往前走」「向左走」「帮我读一下前方告示牌」。</li>
-      <li>读牌：说「帮我读一下前方告示牌」，或点面板里的「读牌」。面板会显示这块牌子的盲文点阵（拼音字母和数字）；从 3 个中文选项里选出它的意思。</li>
-      <li>盲文对照表：按 <kbd>H</kbd> 随时翻开／收起（<kbd>Esc</kbd> 也能关）。表里有六点图例、a–z、0–9、标点、大写符和数字符；先对照翻译，再选答案。</li>
-      <li>听不准方向就<strong>原地转身再听</strong>。人耳分不出正前与正后（我们实测过），转身是唯一可靠的消歧办法。</li>
-    </ul>
-  </div>
-
-  <div class="t6-step" data-step="2" hidden>
-    <h2>显像：每局 6 次</h2>
-    <p><kbd>空格</kbd> 只有声音；<kbd>F</kbd> 是「带显像的敲杖」，能看见周围 5 米内的实体（还有脚下铺开的地面网格）。两者声音完全一样。</p>
-    <p><kbd>F</kbd> 每用一次扣 1 点注意力。6 次用完，就只剩耳朵走完剩下的路。</p>
-    <p>为什么不给无限次：全黑太难，常开又太简单。做成有限次数之后，
-      <strong>「这一杖值不值得看」变成了你自己的判断</strong>。</p>
-  </div>
-
-  <div class="t6-step" data-step="3" hidden>
-    <h2>当心车</h2>
-    <p>右手边是马路，车流声一直在。偶尔会有一辆车真的开过去：
-      <strong>它会从正前方一路移到你的右后方</strong>，靠近时还会按喇叭。</p>
-    <p>如果你正走在马路上，会被撞到 —— 人被推回人行道，不会结束游戏，但很难听。</p>
-  </div>
-
-  <div class="t6-step" data-step="4" hidden>
-    <h2>耳机检查</h2>
-    <p>先确认两只耳朵都有声音：点「左耳」会从左边传来一声，点「右耳」会从右边传来一声。</p>
+    <h2>先戴上耳机</h2>
+    <p class="t6-mini">整局约一分钟：从宿舍门口走到教学楼。外放听不出方向，等于白玩。</p>
     <div class="t6-row">
       <button type="button" id="t6-ear-left">左耳</button>
       <button type="button" id="t6-ear-right">右耳</button>
@@ -1361,6 +1308,27 @@ const TEMPLATE = `
       <button type="button" data-answer="none">都没听到</button>
     </div>
     <p class="t6-note" id="t6-ear-msg"></p>
+  </div>
+
+  <div class="t6-step" data-step="1" hidden>
+    <h2>怎么走，怎么听</h2>
+    <ul class="t6-keys">
+      <li><span class="t6-kk"><kbd>W</kbd><kbd>S</kbd><kbd>A</kbd><kbd>D</kbd></span><span>走：前进 / 后退 / 左转 / 右转（方向键同效）</span></li>
+      <li><span class="t6-kk"><kbd>空格</kbd></span><span>敲杖：听回声辨远近</span></li>
+      <li><span class="t6-kk"><kbd>F</kbd></span><span>显像：看见 5 米内的东西，每局 <b>6 次</b>（左上角看剩余）</span></li>
+      <li><span class="t6-kk"><kbd>E</kbd></span><span>触摸 / 读牌：摸出面前的东西；在告示牌旁读牌</span></li>
+      <li><span class="t6-kk"><kbd>H</kbd></span><span>盲文对照表：翻页查点阵</span></li>
+      <li><span class="t6-kk"><kbd>T</kbd></span><span>按住说话：「往前走」「向左走」……</span></li>
+      <li><span class="t6-kk"><kbd>Esc</kbd></span><span>结束本局 / 关闭面板</span></li>
+    </ul>
+    <p class="t6-mini">听不准前后？<strong>原地转身再听一遍</strong>。</p>
+  </div>
+
+  <div class="t6-step" data-step="2" hidden>
+    <h2>盲文告示牌 · 当心车</h2>
+    <p class="t6-mini">牌面不念中文，是盲文点阵（拼音字母和数字）。<kbd>E</kbd> 读牌 → <kbd>H</kbd> 翻开「盲文对照表」自己对照 → 选出它的意思。</p>
+    <p class="t6-mini">右手边是马路：偶尔有车真的开过去，走在马路上会被撞 —— 别走到马路上。</p>
+    <p class="t6-mini t6-dim">可选辅助：<kbd>Alt</kbd>+<kbd>1</kbd> 字幕 · <kbd>Alt</kbd>+<kbd>2</kbd> 声纹 · <kbd>Alt</kbd>+<kbd>3</kbd> 振动 · <kbd>Alt</kbd>+<kbd>4</kbd> 提示音</p>
   </div>
 
   <div class="t6-row t6-stepnav">
@@ -1411,10 +1379,10 @@ const TEMPLATE = `
 
     <div class="t6-panel-body" id="t6-panel-body" hidden>
       <div class="t6-cmds" id="t6-cmds">
-        <button type="button" data-cmd="往前走"><span class="t6-num">1</span>前进</button>
-        <button type="button" data-cmd="向左走"><span class="t6-num">2</span>向左</button>
-        <button type="button" data-cmd="向右走"><span class="t6-num">3</span>向右</button>
-        <button type="button" data-cmd="帮我读一下前方告示牌"><span class="t6-num">4</span>读牌</button>
+        <button type="button" data-cmd="往前走">前进</button>
+        <button type="button" data-cmd="向左走">向左</button>
+        <button type="button" data-cmd="向右走">向右</button>
+        <button type="button" data-cmd="帮我读一下前方告示牌">读牌</button>
       </div>
 
       <button type="button" id="t6-talk" class="t6-talk">按住说话</button>
@@ -1451,8 +1419,20 @@ const CSS = `
   color: var(--t6-fg);
 }
 .t6-screen[hidden] { display: none; }
+/* .t6-row 的 display:flex 会盖过浏览器默认的 [hidden] 规则，这里兜底 */
+.t6-screen [hidden] { display: none !important; }
 .t6-screen h1 { font-size: 26px; margin: 0 0 8px; line-height: 1.3; }
-.t6-screen h2 { font-size: 18px; margin: 26px 0 8px; color: #cfcfd6; }
+/* 屏幕标题是 tabindex=-1 的程序化焦点（给读屏定位用），别给它画一个大蓝框 */
+.t6-screen h1:focus, .t6-screen h1:focus-visible { outline: none; }
+.t6-screen h2 { font-size: 18px; margin: 16px 0 8px; color: #cfcfd6; }
+.t6-mini { margin: 8px 0 0; font-size: 14px; line-height: 1.7; color: #cfcfd6; }
+.t6-dim { color: var(--t6-dim); font-size: 13px; }
+.t6-keys { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 7px; }
+.t6-keys li { display: flex; align-items: center; gap: 10px; font-size: 14px; line-height: 1.5; }
+.t6-kk { flex: none; display: inline-flex; gap: 3px; min-width: 118px; }
+.t6-keys li > span:last-child { color: #cfcfd6; }
+/* 声音辅助面板只在游戏屏出现，别把开始页／结算页也堆满 */
+html:not([data-t6-screen="game"]) .snd-a11y-panel { display: none; }
 .t6-lead { color: #cfcfd6; margin: 0; }
 .t6-list { margin: 8px 0 0; padding-left: 1.3em; }
 .t6-list li { margin: 8px 0; }
@@ -1462,7 +1442,7 @@ const CSS = `
 }
 .t6-card h2 { margin-top: 0; }
 .t6-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 12px 0; }
-.t6-actions { margin-top: 28px; }
+.t6-actions { margin-top: 16px; }
 .t6-ask { color: #cfcfd6; }
 .t6-note { color: var(--t6-dim); font-size: 14px; margin: 10px 0 0; min-height: 1.2em; }
 .t6-progress { font-size: 20px; margin: 24px 0 6px; }

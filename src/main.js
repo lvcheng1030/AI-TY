@@ -47,6 +47,8 @@ import * as braille from './game/braille.js';
 import * as brailleChart from './ui/braille-chart.js';
 // —— 主关卡告示牌：盲文点阵 + 3 选 1 答题 ——
 import * as brailleSigns from './game/braille-signs.js';
+// —— E 键「触摸」：附近有牌就读牌，否则摸最近的障碍物并播报触感 ——
+import * as touch from './game/touch.js';
 // —— 语音指令回应层（5 条原先是哑的指令）——
 import * as responder from './game/responder.js';
 // —— 321 剧情字幕 ——
@@ -120,6 +122,11 @@ function boot() {
 
   // 2.71) 主关卡告示牌盲文答题（sign 带 braille 字段时生效；与 321 关的 E 键面板互不干扰）
   brailleSigns.init();
+
+  // 2.72) E 键「触摸」：必须在 brailleChart / braille / brailleSigns 之后注册，
+  //       它们的捕获监听先拿到 E；scene2 的 E 仍归 braille.js，本模块只服务主关卡。
+  //       附近有告示牌 → 走读牌；否则摸最近的障碍物并播报触感。
+  touch.init();
 
   // 2.75) 语音指令回应层：接上「我在哪 / 走快点 / 走慢点 / 看看前面 / 再说一遍」
   responder.init();
@@ -324,6 +331,10 @@ async function preloadVoice() {
     for (const sign of s.signs) if (sign.line) ids.add(sign.line);
     for (const task of s.tasks) if (task.line) ids.add(task.line);
   }
+
+  // E 键「触摸」的 7 条预渲染台词（S_TOUCH_*）：和系统提示一起预载，
+  // 这样第一个触摸就能直接用统一音色起播，不用等 mp3 现加载。
+  for (const id of touch.TOUCH_LINE_IDS) ids.add(id);
 
   const r = await voice.preload(Array.from(ids));
   console.info(`[main] 台词已加载 ${r.loaded.length} 条` +

@@ -129,6 +129,41 @@
     "text": "这里有点吵。可以按一二三，或者直接打字。",
     "voice": "xiaoxiao"
   },
+  "S_TOUCH_BIKES": {
+    "hash": "219e9c833a87940d",
+    "text": "指尖碰到冰凉的车架和橡胶轮胎——是一排自行车。",
+    "voice": "xiaoxiao"
+  },
+  "S_TOUCH_BIN": {
+    "hash": "43901359bf03924c",
+    "text": "一个带竖棱的塑料桶，盖子是松的——是垃圾桶。",
+    "voice": "xiaoxiao"
+  },
+  "S_TOUCH_GENERIC": {
+    "hash": "d390cdf6aa25ad82",
+    "text": "摸到一件坚硬冰凉的东西，说不上是什么。",
+    "voice": "xiaoxiao"
+  },
+  "S_TOUCH_LAMP": {
+    "hash": "5be996f309b46bf4",
+    "text": "一根冰凉的金属圆杆，表面有细细的漆纹——是路灯杆。",
+    "voice": "xiaoxiao"
+  },
+  "S_TOUCH_NOTHING": {
+    "hash": "c821d31e8b00afaf",
+    "text": "前面什么也没摸到。",
+    "voice": "xiaoxiao"
+  },
+  "S_TOUCH_PLANTER": {
+    "hash": "d368351124ba26ef",
+    "text": "粗糙的水泥池边，里面是松软的土和叶子——是花坛。",
+    "voice": "xiaoxiao"
+  },
+  "S_TOUCH_WALL": {
+    "hash": "734ad3c9a0797631",
+    "text": "粗糙的砖墙，砖缝有点潮——是教学楼的外墙。",
+    "voice": "xiaoxiao"
+  },
   "S_WHERE_AM_I": {
     "hash": "30c117b5602a269e",
     "text": "你在人行道上，盲道在你脚下，车流在右边。",

@@ -26,3 +26,10 @@ S_SLOWER,好，我走慢一点。,xiaoxiao,-
 S_FASTER,好，我走快一点。,xiaoxiao,-
 S_TIMEOUT,时间差不多了。要不要休息一下？,xiaoxiao,-
 S_END,这一局结束了。谢谢你把这段路走完。,xiaoxiao,-
+S_TOUCH_BIKES,指尖碰到冰凉的车架和橡胶轮胎——是一排自行车。,xiaoxiao,-
+S_TOUCH_LAMP,一根冰凉的金属圆杆，表面有细细的漆纹——是路灯杆。,xiaoxiao,-
+S_TOUCH_BIN,一个带竖棱的塑料桶，盖子是松的——是垃圾桶。,xiaoxiao,-
+S_TOUCH_PLANTER,粗糙的水泥池边，里面是松软的土和叶子——是花坛。,xiaoxiao,-
+S_TOUCH_WALL,粗糙的砖墙，砖缝有点潮——是教学楼的外墙。,xiaoxiao,-
+S_TOUCH_GENERIC,摸到一件坚硬冰凉的东西，说不上是什么。,xiaoxiao,-
+S_TOUCH_NOTHING,前面什么也没摸到。,xiaoxiao,-
