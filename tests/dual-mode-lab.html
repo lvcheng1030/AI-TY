@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>双模态声音显示 · 测试台</title>
+<style>
+  :root { color-scheme: dark; }
+  html, body {
+    margin: 0; height: 100%;
+    background: #05070a; color: #e8e8ea;
+    font: 14px/1.5 -apple-system, "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
+    overflow: hidden;
+  }
+  #ui {
+    position: fixed; z-index: 100;
+    left: 50%; bottom: 14px; transform: translateX(-50%);
+    width: min(980px, calc(100vw - 28px));
+    background: rgba(12, 14, 18, 0.92);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    border-radius: 10px;
+    padding: 10px 12px;
+    box-sizing: border-box;
+  }
+  .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+  .row + .row { margin-top: 8px; }
+  label { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; }
+  button {
+    font: inherit; padding: 4px 10px; cursor: pointer;
+    color: #f2f4f8; background: #1c2430;
+    border: 1px solid rgba(255, 255, 255, 0.2); border-radius: 6px;
+  }
+  button:hover { background: #273244; }
+  button.primary { border-color: #ffd166; color: #ffd166; }
+  #status { margin-top: 6px; color: #9fb8d8; font-size: 12px; }
+  kbd { padding: 1px 4px; background: #222; border-radius: 3px; border: 1px solid #444; }
+</style>
+</head>
+<body>
+  <div id="ui">
+    <div class="row">
+      <strong>辅助显示：</strong>
+      <label><input type="checkbox" id="chk-subtitles"> Part A 字幕列表</label>
+      <label><input type="checkbox" id="chk-soundprint"> Part B 声纹 HUD</label>
+      <label><input type="checkbox" id="chk-vibration"> 振动（盲道）</label>
+      <label><input type="checkbox" id="chk-audioCue"> 提示音</label>
+      <span>快捷键：<kbd>Alt</kbd>+<kbd>1</kbd>/<kbd>2</kbd>/<kbd>3</kbd>/<kbd>4</kbd></span>
+    </div>
+    <div class="row">
+      <strong>注入声音事件：</strong>
+      <button data-inject="classmates">同学喧嚣（左）</button>
+      <button data-inject="car_horn">汽车鸣笛（右）</button>
+      <button data-inject="footstep_normal">普通脚步（前）</button>
+      <button data-inject="footstep_blind">盲道脚步（右）</button>
+      <button data-inject="cane">盲道拐杖（左）</button>
+      <button data-inject="suspected">疑似盲道（左）</button>
+      <button data-inject="all" class="primary">四类同时出现</button>
+      <button data-inject="clear">清空</button>
+    </div>
+    <div id="status">正在加载配置…</div>
+  </div>
+
+  <script type="module">
+    import { loadConfigs } from '../src/config/config-loader.js';
+    import { SoundEventBus } from '../src/core/sound-event-bus.js';
+    import { SubtitleMapper } from '../src/part-a-subtitles/subtitle-mapper.js';
+    import { SubtitleListRenderer } from '../src/part-a-subtitles/subtitle-list-renderer.js';
+    import { SoundprintRenderer } from '../src/part-b-soundprint/soundprint-renderer.js';
+    import { AccessibilityLayer } from '../src/accessibility/accessibility-layer.js';
+
+    const $status = document.getElementById('status');
+
+    try {
+      const configs = await loadConfigs();
+      const soundBus = new SoundEventBus({ soundMap: configs.soundMap });
+      const mapper = new SubtitleMapper({
+        subtitleMap: configs.subtitleMap,
+        soundMap: configs.soundMap
+      });
+      const subtitleRenderer = new SubtitleListRenderer({
+        mount: document.body,
+        config: configs.subtitleMap,
+        mapper
+      });
+      const soundprintRenderer = new SoundprintRenderer({
+        mount: document.body,
+        style: configs.soundprintStyle
+      });
+      const accessibility = new AccessibilityLayer({
+        soundBus,
+        subtitleRenderer,
+        soundprintRenderer,
+        config: configs.soundMap.accessibility,
+        onChange: syncBoxes
+      });
+      accessibility.attachKeyboard(window);
+
+      const boxes = {
+        subtitles: document.getElementById('chk-subtitles'),
+        soundprint: document.getElementById('chk-soundprint'),
+        vibration: document.getElementById('chk-vibration'),
+        audioCue: document.getElementById('chk-audioCue')
+      };
+      for (const [name, box] of Object.entries(boxes)) {
+        box.addEventListener('change', () => accessibility.setEnabled(name, box.checked));
+      }
+      function syncBoxes(state) {
+        for (const [name, box] of Object.entries(boxes)) box.checked = !!state[name];
+      }
+      syncBoxes(accessibility.getState());
+
+      const NOW = () => Date.now();
+      const events = {
+        classmates: () => ({
+          category: 'classmates', subCategory: 'chatter',
+          directionAngle: -65, distance: 9, intensity: 0.5,
+          sourceName: '同学', actionText: '喧闹'
+        }),
+        car_horn: () => ({
+          category: 'car_horn', subCategory: 'warning',
+          directionAngle: 75, distance: 7, intensity: 0.95,
+          sourceName: '汽车', actionText: '警示鸣笛'
+        }),
+        footstep_normal: () => ({
+          category: 'footstep_normal', subCategory: 'single',
+          directionAngle: 15, distance: 3, surfaceType: 'concrete',
+          sourceName: '人行道', actionText: '脚步声'
+        }),
+        footstep_blind: () => ({
+          category: 'footstep_blind', subCategory: 'footstep',
+          directionAngle: 50, distance: 2.5, surfaceType: 'tactile',
+          isBlindPathFootstep: true, blindPathStatus: 'confirmed',
+          confidence: 0.96, sourceName: '盲道', actionText: '脚步声'
+        }),
+        cane: () => ({
+          category: 'footstep_blind', subCategory: 'cane',
+          directionAngle: -35, distance: 3, surfaceType: 'tactile',
+          isBlindPathFootstep: true, blindPathStatus: 'confirmed',
+          confidence: 0.98, sourceName: '盲道', actionText: '导盲砖敲击'
+        }),
+        suspected: () => ({
+          category: 'footstep_blind', subCategory: 'suspected',
+          directionAngle: -40, distance: 5, surfaceType: 'unknown',
+          isBlindPathFootstep: true, blindPathStatus: 'suspected',
+          confidence: 0.68, sourceName: '盲道', actionText: '疑似脚步声'
+        })
+      };
+
+      function inject(kind) {
+        if (kind === 'clear') {
+          soundBus.clear();
+          return;
+        }
+        if (kind === 'all') {
+          for (const name of ['classmates', 'car_horn', 'footstep_normal', 'footstep_blind']) {
+            soundBus.publish({ ...events[name](), timestamp: NOW() });
+          }
+          return;
+        }
+        const build = events[kind];
+        if (build) soundBus.publish({ ...build(), timestamp: NOW() });
+      }
+
+      document.querySelectorAll('button[data-inject]').forEach((btn) => {
+        btn.addEventListener('click', () => inject(btn.dataset.inject));
+      });
+
+      setInterval(() => {
+        const active = soundBus.getActive();
+        subtitleRenderer.update(active);
+        soundprintRenderer.update(active);
+        const state = accessibility.getState();
+        $status.textContent =
+          `活动事件 ${active.length} 个 · 字幕 ${state.subtitles ? '开' : '关'} · 声纹 ${state.soundprint ? '开' : '关'}` +
+          ` · 振动 ${state.vibration ? '开' : '关'} · 提示音 ${state.audioCue ? '开' : '关'}`;
+      }, 100);
+
+      window.__lab = { soundBus, subtitleRenderer, soundprintRenderer, accessibility, inject };
+      $status.textContent = '就绪。先勾选上方开关，再点注入按钮。';
+
+      // 无头浏览器自检入口：?auto=all 会打开两路辅助并立刻注入四类事件
+      if (new URLSearchParams(location.search).get('auto') === 'all') {
+        accessibility.setEnabled('subtitles', true);
+        accessibility.setEnabled('soundprint', true);
+        inject('all');
+      }
+    } catch (err) {
+      console.error(err);
+      $status.textContent = '加载失败：' + (err && err.message);
+    }
+  </script>
+</body>
+</html>

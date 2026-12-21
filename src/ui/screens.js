@@ -1157,6 +1157,7 @@ const TEMPLATE = `
     <li>敲杖：<kbd>空格</kbd>。回声里带着距离 —— 越远，回得越晚、拖得越长。</li>
     <li>说话：按住 <kbd>T</kbd>，说「往前走」「向左走」「帮我读一下前方告示牌」。听不清它会追问，不确定它会说不懂。</li>
     <li>听不准方向就<strong>原地转身再听</strong>。人耳分不出正前与正后（我们实测过），转身是唯一可靠的消歧办法。</li>
+    <li>可选的视觉辅助（默认关闭）：<kbd>Alt</kbd>+<kbd>1</kbd> 声音字幕，<kbd>Alt</kbd>+<kbd>2</kbd> 声纹 HUD，<kbd>Alt</kbd>+<kbd>3</kbd> 振动，<kbd>Alt</kbd>+<kbd>4</kbd> 提示音。</li>
   </ul>
 
   <section class="t6-card" aria-labelledby="t6-title-ear">

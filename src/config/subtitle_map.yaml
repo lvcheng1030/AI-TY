@@ -1,0 +1,64 @@
+# Part A 字幕映射表（数据驱动）
+# 新增类别时，在这里加同名类别即可；文案可随时改，无需动代码。
+version: 1
+locale: zh-CN
+
+# 列表外观与容量（6~10 行，默认 8）
+display:
+  maxLines: 8
+  position: top-left
+  widthPx: 340
+  maxWidthPx: 360
+  topPx: 18
+  leftPx: 18
+  paddingPx: 8
+  gapPx: 4
+  background: "rgba(8, 10, 14, 0.62)"
+  borderColor: "rgba(255, 255, 255, 0.16)"
+  textColor: "#f2f4f8"
+  fontSizePx: 16
+  lineHeight: 1.5
+  fadeMs: 500
+
+# 方向箭头的位置约定（{text} 会被替换成字幕正文）
+format:
+  left: "< {text}"
+  right: "{text} >"
+  front: "^ {text}"
+  back: "{text} v"
+
+categories:
+  classmates:
+    chatter: "同学：喧闹"
+    talk: "人群：交谈"
+    laugh: "同学：笑声"
+    default: "同学：喧闹"
+
+  car_horn:
+    short: "汽车：鸣笛"
+    long: "汽车：长按喇叭"
+    warning: "汽车：警示鸣笛"
+    default: "汽车：鸣笛"
+
+  footstep_normal:
+    single: "人行道：脚步声"
+    group: "人行道：多人脚步"
+    default: "人行道：脚步声"
+
+  # 盲道相关的四条文案（必须有独立文本标记，不能只靠颜色）
+  footstep_blind:
+    footstep: "【盲道】脚步声"
+    footstep_plain: "盲道：脚步声"
+    cane: "盲道：导盲砖敲击"
+    suspected: "盲道：疑似脚步声"
+    suspected_cane: "盲道：疑似导盲砖敲击"
+    default: "【盲道】脚步声"
+
+  vehicle_traffic:
+    passing: "车道：车流"
+    default: "车道：车流"
+
+  wind:
+    gentle: "风：微风"
+    strong: "风：风声"
+    default: "风：风声"

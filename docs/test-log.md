@@ -887,6 +887,24 @@ T4 只拥有 `asr.js` / `intents.js` / `intents.cases.json`，
 
 ---
 
+## 2026-12-21 · 双模态声音辅助显示（Part A 字幕 / Part B 声纹）
+
+**环境**：Windows；Node 24.22.3；Edge 无头模式；本地静态服务器 `127.0.0.1:8765`。
+
+| 检查 | 结果 |
+| --- | --- |
+| `node --test`（6 个声音相关测试文件） | **29 / 29 通过** |
+| `node --experimental-test-coverage --test ...` | 行覆盖率 81.96%（`SoundEventBus` 92.9%、`BlindPathClassifier` 100%、`WaveformEnvelope` 97.6%） |
+| 手动测试台 `tests/dual-mode-lab.html?auto=all`（无头 Edge） | 无 JS 错误；字幕 4 行、声纹 4 项；字幕分别为 `汽车：警示鸣笛 >`、`【盲道】脚步声 >`、`< 同学：喧闹`、`^ 人行道：脚步声`；盲道项 `data-blind=1`、双环/点阵/菱形 |
+| 游戏主页启动（无头 Edge，5 秒虚拟时间） | 无 JS 错误；`snd-subtitles` / `snd-soundprint` 覆盖层已挂载（默认关闭、隐藏）；开始页出现 Alt+1/2 提示 |
+| 原有测试页 `tests/world.test.html`、`tests/intents.test.html` | 均显示“全部通过”，无回归 |
+
+**据此确认**：Part A/B 共用 `SoundEventBus`、盲道与普通脚步不合并、未知路面只判疑似、开关互相独立。
+
+**仍待人工复核**：真实视觉可读性（1366×768 下声纹弧/标签是否重叠）、真实耳机下盲道与普通脚步的听感差异，以及振动/提示音在真机上的强度。
+
+---
+
 ## 记录规范
 
 - 每次真机测试都要写：**日期 / 设备 / 测什么 / 结果 / 据此改了什么**。

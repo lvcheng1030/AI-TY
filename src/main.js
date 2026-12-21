@@ -33,6 +33,8 @@ import * as a11y from './ui/a11y.js';
 // —— T7 任务与单局 ——
 import * as tasks from './game/tasks.js';
 import * as session from './game/session.js';
+// —— 双模态声音辅助显示（Part A 字幕 / Part B 声纹；默认关闭）——
+import { mountSoundDisplay } from './sound/mount-sound-display.js';
 
 /** 全局上下文，方便调试时在控制台查看 */
 export const ctx = {
@@ -114,6 +116,18 @@ function boot() {
     }
 
     startLoop();
+  });
+
+  // 7) 双模态声音辅助显示：与听觉主流程解耦，读配置失败也只是没有辅助层，
+  //    不影响游戏启动（默认全部关闭，Alt+1/2/3/4 打开字幕/声纹/振动/提示音）。
+  mountSoundDisplay({
+    onEvent: (event) => emit(EVENTS.SOUND_EVENT, event)
+  }).then((handle) => {
+    ctx.soundDisplay = handle;
+    if (typeof window !== 'undefined') window.__soundDisplay = handle;
+    console.info('[main] 声音辅助显示已就绪（默认关闭，Alt+1 字幕 / Alt+2 声纹）');
+  }).catch((err) => {
+    console.warn('[main] 声音辅助显示不可用（不影响游戏）：', err && err.message);
   });
 }
 
