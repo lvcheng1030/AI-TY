@@ -1,16 +1,16 @@
-/**
- * WebGL 显像层
+﻿/**
+ * WebGL 鏄惧儚灞?
  *
- * 透明画布，叠在黑底页面与 2D 声波层之间，只画实体模型与导盲砖。
+ * 閫忔槑鐢诲竷锛屽彔鍦ㄩ粦搴曢〉闈笌 2D 澹版尝灞備箣闂达紝鍙敾瀹炰綋妯″瀷涓庡鐩茬爾銆?
  *
- * 光照（与验证页一致）：漫反射压低，靠边缘光与顶面天光读出体积，
- * 远处指数雾融进黑，最后做 Reinhard 软压缩。
+ * 鍏夌収锛堜笌楠岃瘉椤典竴鑷达級锛氭极鍙嶅皠鍘嬩綆锛岄潬杈圭紭鍏変笌椤堕潰澶╁厜璇诲嚭浣撶Н锛?
+ * 杩滃鎸囨暟闆捐瀺杩涢粦锛屾渶鍚庡仛 Reinhard 杞帇缂┿€?
  *
- * 一个模型由若干"部件"组成（车架/轮胎/灯罩…），每个部件有自己的颜色与自发光，
- * 所以自行车不再是通体一色。
+ * 涓€涓ā鍨嬬敱鑻ュ共"閮ㄤ欢"缁勬垚锛堣溅鏋?杞儙/鐏僵鈥︼級锛屾瘡涓儴浠舵湁鑷繁鐨勯鑹蹭笌鑷彂鍏夛紝
+ * 鎵€浠ヨ嚜琛岃溅涓嶅啀鏄€氫綋涓€鑹层€?
  */
 
-/* ------------------------- 着色器 ------------------------- */
+/* ------------------------- 鐫€鑹插櫒 ------------------------- */
 
 const VS = `
 attribute vec3 aPos;
@@ -71,7 +71,7 @@ void main() {
 }
 `;
 
-/* ------------------------- 矩阵 ------------------------- */
+/* ------------------------- 鐭╅樀 ------------------------- */
 
 function ident() {
   return new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
@@ -124,7 +124,7 @@ function lookAt(eye, center, up) {
   ]);
 }
 
-/* ------------------------- 几何 ------------------------- */
+/* ------------------------- 鍑犱綍 ------------------------- */
 
 class Builder {
   constructor() {
@@ -202,7 +202,7 @@ class Builder {
     }
   }
 
-  /** 水平圆环（桶口、底座这类绕 y 轴的圈） */
+  /** 姘村钩鍦嗙幆锛堟《鍙ｃ€佸簳搴ц繖绫荤粫 y 杞寸殑鍦堬級 */
   torusY(cx, cy, cz, R, r, major = 16, minor = 4) {
     const p = (i, j) => {
       const a = (i / major) * Math.PI * 2;
@@ -218,7 +218,7 @@ class Builder {
     }
   }
 
-  /** 水平圆面（封口） */
+  /** 姘村钩鍦嗛潰锛堝皝鍙ｏ級 */
   disk(cx, cy, cz, r, segs = 16) {
     const c = [cx, cy, cz];
     for (let i = 0; i < segs; i++) {
@@ -232,14 +232,14 @@ class Builder {
     }
   }
 
-  /** 带上下底的圆柱 */
+  /** 甯︿笂涓嬪簳鐨勫渾鏌?*/
   cylinder(cx, cy, cz, r, h, segs = 16) {
     this.tube([cx, cy, cz], [cx, cy + h, cz], r, r, segs);
     this.disk(cx, cy + h, cz, r, segs);
     this.disk(cx, cy, cz, r, segs);
   }
 
-  /** 沿任意水平方向的长条：盲道砖的底板与凸棱都用它 */
+  /** 娌夸换鎰忔按骞虫柟鍚戠殑闀挎潯锛氱洸閬撶爾鐨勫簳鏉夸笌鍑告１閮界敤瀹?*/
   beam(cx, cy, cz, ux, uz, len, width, height) {
     const px = -uz;
     const pz = ux;
@@ -277,7 +277,7 @@ class Builder {
   }
 }
 
-/** 把一次建模拆成多个部件，每个部件一种颜色 */
+/** 鎶婁竴娆″缓妯℃媶鎴愬涓儴浠讹紝姣忎釜閮ㄤ欢涓€绉嶉鑹?*/
 class Parts {
   constructor() {
     this.parts = [];
@@ -298,7 +298,7 @@ class Parts {
   }
 }
 
-/* ------------------------- 状态 ------------------------- */
+/* ------------------------- 鐘舵€?------------------------- */
 
 let canvas = null;
 let gl = null;
@@ -311,7 +311,7 @@ const modelCache = new Map();
 let tactileMesh = null;
 let tactileSceneId = null;
 
-/* ------------------------- 初始化 ------------------------- */
+/* ------------------------- 鍒濆鍖?------------------------- */
 
 export function init() {
   if (ok || typeof document === 'undefined') return ok;
@@ -339,7 +339,7 @@ export function init() {
   });
 
   if (!gl) {
-    console.warn('[webgl] 这个浏览器没有 WebGL，实体显像关闭');
+    console.warn('[webgl] 杩欎釜娴忚鍣ㄦ病鏈?WebGL锛屽疄浣撴樉鍍忓叧闂?);
     return false;
   }
 
@@ -353,7 +353,7 @@ export function init() {
   gl.linkProgram(prog);
 
   if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
-    console.warn('[webgl] 链接失败：', gl.getProgramInfoLog(prog));
+    console.warn('[webgl] 閾炬帴澶辫触锛?, gl.getProgramInfoLog(prog));
     return false;
   }
 
@@ -382,7 +382,7 @@ export function init() {
   window.addEventListener('resize', resize, { passive: true });
 
   ok = true;
-  console.info('[webgl] 实体显像已启用');
+  console.info('[webgl] 瀹炰綋鏄惧儚宸插惎鐢?);
   return true;
 }
 
@@ -391,7 +391,7 @@ function compile(type, src) {
   gl.shaderSource(s, src);
   gl.compileShader(s);
   if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
-    console.warn('[webgl] shader 编译失败：', gl.getShaderInfoLog(s));
+    console.warn('[webgl] shader 缂栬瘧澶辫触锛?, gl.getShaderInfoLog(s));
     return null;
   }
   return s;
@@ -417,7 +417,7 @@ function upload(mesh) {
   return { vbo, nbo, count: mesh.count };
 }
 
-/* ------------------------- 配色 ------------------------- */
+/* ------------------------- 閰嶈壊 ------------------------- */
 
 const C = {
   metal: [0.36, 0.52, 0.70],
@@ -433,7 +433,7 @@ const C = {
   concrete: [0.36, 0.40, 0.46],
   dark: [0.10, 0.12, 0.15],
 
-  // —— 隐藏剧情地图（西门外 · 十字路口）——
+  // 鈥斺€?闅愯棌鍓ф儏鍦板浘锛堣タ闂ㄥ 路 鍗佸瓧璺彛锛夆€斺€?
   carPaint: [0.42, 0.46, 0.54],
   glass: [0.12, 0.17, 0.24],
   cone: [0.84, 0.30, 0.08],
@@ -446,13 +446,13 @@ const C = {
   wood: [0.46, 0.34, 0.20]
 };
 
-/* ------------------------- 模型 ------------------------- */
+/* ------------------------- 妯″瀷 ------------------------- */
 
 const WHEEL_R = 0.325;
 
 /**
- * 一辆自行车。
- * 轮胎/车架/坐垫分三个部件，辐条与牙盘用细管，尽量靠几何而不是贴图表达。
+ * 涓€杈嗚嚜琛岃溅銆?
+ * 杞儙/杞︽灦/鍧愬灚鍒嗕笁涓儴浠讹紝杈愭潯涓庣墮鐩樼敤缁嗙锛屽敖閲忛潬鍑犱綍鑰屼笉鏄创鍥捐〃杈俱€?
  */
 function bikeParts(P, cx, cz, yaw) {
   const cos = Math.cos(yaw);
@@ -468,7 +468,7 @@ function bikeParts(P, cx, cz, yaw) {
     const c = at(0, WHEEL_R, zc);
     tireB.torusZ(c[0], c[1], c[2], WHEEL_R, 0.026, 14, 5);
 
-    // 辐条：8 根细管
+    // 杈愭潯锛? 鏍圭粏绠?
     const hub = at(0, WHEEL_R, zc);
     for (let i = 0; i < 8; i++) {
       const a = (i / 8) * Math.PI * 2;
@@ -490,20 +490,20 @@ function bikeParts(P, cx, cz, yaw) {
   frameB.tube(seatTop, headTop, 0.015, 0.014, 6);
   frameB.tube(headTop, fHub, 0.016, 0.012, 6);
 
-  // 前叉两片
+  // 鍓嶅弶涓ょ墖
   softB.tube(at(-0.036, 0.80, 0.33), at(-0.036, WHEEL_R, 0.42), 0.008, 0.007, 4);
   softB.tube(at(0.036, 0.80, 0.33), at(0.036, WHEEL_R, 0.42), 0.008, 0.007, 4);
 
-  // 车把
+  // 杞︽妸
   frameB.tube(at(-0.17, 0.86, 0.36), at(0.17, 0.86, 0.36), 0.012, 0.012, 6);
   softB.tube(at(-0.17, 0.86, 0.36), at(-0.19, 0.84, 0.30), 0.010, 0.010, 4);
   softB.tube(at(0.17, 0.86, 0.36), at(0.19, 0.84, 0.30), 0.010, 0.010, 4);
 
-  // 坐垫
+  // 鍧愬灚
   const s = at(0, 0.775, -0.11);
   saddleB.box(s[0], s[1], s[2], 0.10, 0.035, 0.17);
 
-  // 牙盘 + 曲柄
+  // 鐗欑洏 + 鏇叉焺
   const ring = at(0.06, 0.30, -0.02);
   softB.tube([ring[0] - 0.004, ring[1], ring[2]], [ring[0] + 0.004, ring[1], ring[2]], 0.09, 0.09, 10);
   softB.tube([ring[0], ring[1], ring[2]], at(0.12, 0.22, -0.02), 0.008, 0.008, 4);
@@ -578,22 +578,22 @@ function buildBin(rect) {
   const r = Math.min(rw, rh) * 0.42;
   const H = 0.84;
 
-  // 桶身：带上下底的圆柱。之前是开口管，从上方能看见内壁
+  // 妗惰韩锛氬甫涓婁笅搴曠殑鍦嗘煴銆備箣鍓嶆槸寮€鍙ｇ锛屼粠涓婃柟鑳界湅瑙佸唴澹?
   const body = P.begin(C.metal);
   body.cylinder(cx, 0.05, cz, r, H - 0.05, 16);
 
-  // 上下两道桶箍：水平圆环。
-  // 之前误用了 torusZ（绕 x 轴），在桶口上是个竖着的圈，看着像穿了个环。
+  // 涓婁笅涓ら亾妗剁畭锛氭按骞冲渾鐜€?
+  // 涔嬪墠璇敤浜?torusZ锛堢粫 x 杞达級锛屽湪妗跺彛涓婃槸涓珫鐫€鐨勫湀锛岀湅鐫€鍍忕┛浜嗕釜鐜€?
   const rim = P.begin(C.frame);
   rim.torusY(cx, H, cz, r, 0.022, 16, 4);
   rim.torusY(cx, 0.08, cz, r, 0.022, 16, 4);
 
-  // 盖子：略大一圈的圆台 + 顶面，形状跟着桶走（原来是方盒子盖圆桶）
+  // 鐩栧瓙锛氱暐澶т竴鍦堢殑鍦嗗彴 + 椤堕潰锛屽舰鐘惰窡鐫€妗惰蛋锛堝師鏉ユ槸鏂圭洅瀛愮洊鍦嗘《锛?
   const lid = P.begin(C.dark);
   lid.tube([cx, H, cz], [cx, H + 0.06, cz], r * 1.04, r * 0.92, 16);
   lid.disk(cx, H + 0.06, cz, r * 0.92, 16);
 
-  // 盖上的小把手
+  // 鐩栦笂鐨勫皬鎶婃墜
   lid.box(cx, H + 0.10, cz, 0.10, 0.03, 0.03);
 
   return P.finish();
@@ -655,14 +655,14 @@ function buildFallback(rect, baseY, topY) {
   return P.finish();
 }
 
-/* ------------------------- 恐怖地图道具 ------------------------- */
+/* ------------------------- 鎭愭€栧湴鍥鹃亾鍏?------------------------- */
 
 /**
- * 「西门外 · 十字路口」的建模（content/scene_horror.json）。
+ * 銆岃タ闂ㄥ 路 鍗佸瓧璺彛銆嶇殑寤烘ā锛坈ontent/scene_horror.json锛夈€?
  *
- * 约定：id 以 `h_` 开头 → modelFor 交给 buildHorrorModel 分派。
- * 每个 builder 只吃 rect = [x, z, w, h]（和障碍物共用同一份数据，不另存坐标）。
- * 长条物体（车、护栏、长椅、公交站）按 w >= h 决定横放还是竖放。
+ * 绾﹀畾锛歩d 浠?`h_` 寮€澶?鈫?modelFor 浜ょ粰 buildHorrorModel 鍒嗘淳銆?
+ * 姣忎釜 builder 鍙悆 rect = [x, z, w, h]锛堝拰闅滅鐗╁叡鐢ㄥ悓涓€浠芥暟鎹紝涓嶅彟瀛樺潗鏍囷級銆?
+ * 闀挎潯鐗╀綋锛堣溅銆佹姢鏍忋€侀暱妞呫€佸叕浜ょ珯锛夋寜 w >= h 鍐冲畾妯斁杩樻槸绔栨斁銆?
  */
 
 function hCenter(rect) {
@@ -670,7 +670,7 @@ function hCenter(rect) {
   return { x, z, w, h, cx: x + w / 2, cz: z + h / 2 };
 }
 
-/** 车辆。wrecked=true：缺一个轮、车头塌、车尾翘、冒烟。 */
+/** 杞﹁締銆倃recked=true锛氱己涓€涓疆銆佽溅澶村銆佽溅灏剧繕銆佸啋鐑熴€?*/
 function buildCar(rect, wrecked = false) {
   const P = new Parts();
   const { cx, cz, w, h } = hCenter(rect);
@@ -698,13 +698,13 @@ function buildCar(rect, wrecked = false) {
 
   const drop = wrecked ? 0.1 : 0;
 
-  bx(paint, 0, 0.58 - drop, 0, L * 0.94, 0.5, W * 0.98);      // 车身
-  bx(glass, -0.2, 1.08 - drop, 0, L * 0.46, 0.5, W * 0.84);   // 车舱
-  bx(paint, -0.2, 1.36 - drop, 0, L * 0.42, 0.06, W * 0.8);   // 车顶
+  bx(paint, 0, 0.58 - drop, 0, L * 0.94, 0.5, W * 0.98);      // 杞﹁韩
+  bx(glass, -0.2, 1.08 - drop, 0, L * 0.46, 0.5, W * 0.84);   // 杞﹁埍
+  bx(paint, -0.2, 1.36 - drop, 0, L * 0.42, 0.06, W * 0.8);   // 杞﹂《
 
   if (wrecked) {
-    bx(paint, L * 0.36, 0.42, 0, L * 0.22, 0.28, W * 0.9);     // 塌掉的车头
-    bx(paint, -L * 0.44, 0.68, 0, L * 0.1, 0.18, W * 0.94);    // 翘起的车尾
+    bx(paint, L * 0.36, 0.42, 0, L * 0.22, 0.28, W * 0.9);     // 濉屾帀鐨勮溅澶?
+    bx(paint, -L * 0.44, 0.68, 0, L * 0.1, 0.18, W * 0.94);    // 缈樿捣鐨勮溅灏?
   }
 
   for (const s of [-1, 1]) {
@@ -717,15 +717,15 @@ function buildCar(rect, wrecked = false) {
 
   wheelU.forEach((u, iu) => {
     wheelV.forEach((v, iv) => {
-      if (wrecked && iu === 0 && iv === 0) return;   // 撞掉一个轮子
+      if (wrecked && iu === 0 && iv === 0) return;   // 鎾炴帀涓€涓疆瀛?
       const [px1, pz1] = at(u, v - 0.11);
       const [px2, pz2] = at(u, v + 0.11);
       tire.tube([px1, 0.33 - drop * 0.5, pz1], [px2, 0.33 - drop * 0.5, pz2], 0.33, 0.33, 12);
     });
   });
 
-  bx(dark, L * 0.48, 0.45 - drop, 0, 0.08, 0.2, W * 0.9);     // 前保险杠
-  bx(dark, -L * 0.48, 0.45 - drop, 0, 0.08, 0.2, W * 0.9);    // 后保险杠
+  bx(dark, L * 0.48, 0.45 - drop, 0, 0.08, 0.2, W * 0.9);     // 鍓嶄繚闄╂潬
+  bx(dark, -L * 0.48, 0.45 - drop, 0, 0.08, 0.2, W * 0.9);    // 鍚庝繚闄╂潬
 
   if (wrecked) {
     const smoke = P.begin(C.smoke, 0.1);
@@ -739,7 +739,7 @@ function buildCar(rect, wrecked = false) {
   return P.finish();
 }
 
-/** 路锥：方形底座 + 锥体 + 白色反光带 */
+/** 璺敟锛氭柟褰㈠簳搴?+ 閿ヤ綋 + 鐧借壊鍙嶅厜甯?*/
 function buildCone(rect) {
   const P = new Parts();
   const { cx, cz } = hCenter(rect);
@@ -754,7 +754,7 @@ function buildCone(rect) {
   return P.finish();
 }
 
-/** 护栏：立柱 + 上下两道横杆 */
+/** 鎶ゆ爮锛氱珛鏌?+ 涓婁笅涓ら亾妯潌 */
 function buildGuard(rect) {
   const P = new Parts();
   const { x, z, w, h, cx, cz } = hCenter(rect);
@@ -780,7 +780,7 @@ function buildGuard(rect) {
   return P.finish();
 }
 
-/** 长椅：坐面 + 靠背 + 四条腿 */
+/** 闀挎锛氬潗闈?+ 闈犺儗 + 鍥涙潯鑵?*/
 function buildBench(rect) {
   const P = new Parts();
   const { cx, cz, w, h } = hCenter(rect);
@@ -796,8 +796,8 @@ function buildBench(rect) {
       alongX ? lu : lv, ly, alongX ? lv : lu);
   };
 
-  bx(wood, 0, 0.46, 0, len, 0.08, depth);                 // 坐面
-  bx(wood, 0, 0.78, -depth * 0.4, len, 0.55, 0.07);       // 靠背
+  bx(wood, 0, 0.46, 0, len, 0.08, depth);                 // 鍧愰潰
+  bx(wood, 0, 0.78, -depth * 0.4, len, 0.55, 0.07);       // 闈犺儗
 
   for (const su of [-1, 1]) {
     for (const sv of [-1, 1]) {
@@ -808,7 +808,7 @@ function buildBench(rect) {
   return P.finish();
 }
 
-/** 公交站牌：立杆 + 牌面 + 候车亭顶 */
+/** 鍏氦绔欑墝锛氱珛鏉?+ 鐗岄潰 + 鍊欒溅浜《 */
 function buildBusStop(rect) {
   const P = new Parts();
   const { cx, cz, w, h } = hCenter(rect);
@@ -828,7 +828,7 @@ function buildBusStop(rect) {
   return P.finish();
 }
 
-/** 路牌：立杆 + 蓝白方形牌 */
+/** 璺墝锛氱珛鏉?+ 钃濈櫧鏂瑰舰鐗?*/
 function buildRoadSign(rect) {
   const P = new Parts();
   const { cx, cz } = hCenter(rect);
@@ -846,7 +846,7 @@ function buildRoadSign(rect) {
   return P.finish();
 }
 
-/** 信号灯：杆 + 挑臂 + 灯箱 + 红黄绿三灯 */
+/** 淇″彿鐏細鏉?+ 鎸戣噦 + 鐏 + 绾㈤粍缁夸笁鐏?*/
 function buildTrafficLight(rect) {
   const P = new Parts();
   const { cx, cz } = hCenter(rect);
@@ -870,7 +870,7 @@ function buildTrafficLight(rect) {
   return P.finish();
 }
 
-/** 北侧的楼：体块 + 亮着灯的窗 + 檐口 */
+/** 鍖椾晶鐨勬ゼ锛氫綋鍧?+ 浜潃鐏殑绐?+ 妾愬彛 */
 function buildBuilding(rect) {
   const P = new Parts();
   const { x, z, w, h, cx, cz } = hCenter(rect);
@@ -894,7 +894,7 @@ function buildBuilding(rect) {
   return P.finish();
 }
 
-/** 碎片：几块散落的玻璃/车壳 */
+/** 纰庣墖锛氬嚑鍧楁暎钀界殑鐜荤拑/杞﹀３ */
 function buildDebris(rect) {
   const P = new Parts();
   const { x, z, w, h, cx, cz } = hCenter(rect);
@@ -936,18 +936,18 @@ function buildHorrorModel(id, rect) {
   return null;
 }
 
-/* ------------------------- 盲道 ------------------------- */
+/* ------------------------- 鐩查亾 ------------------------- */
 
 /**
- * 导盲砖。
+ * 瀵肩洸鐮栥€?
  *
- * 按真实的铺法做：
- *   · 每块砖 30×30 cm，砖与砖之间留 8 mm 缝（缝里露出下面的路面，形成分格）
- *   · 行进方向铺 4 条纵向凸棱（约 55 mm 宽、8 mm 高），棱两端也留缝
- *   · 折角处换成"圆点提示砖"：3×3 的圆点，提示"这里要转"
+ * 鎸夌湡瀹炵殑閾烘硶鍋氾細
+ *   路 姣忓潡鐮?30脳30 cm锛岀爾涓庣爾涔嬮棿鐣?8 mm 缂濓紙缂濋噷闇插嚭涓嬮潰鐨勮矾闈紝褰㈡垚鍒嗘牸锛?
+ *   路 琛岃繘鏂瑰悜閾?4 鏉＄旱鍚戝嚫妫憋紙绾?55 mm 瀹姐€? mm 楂橈級锛屾１涓ょ涔熺暀缂?
+ *   路 鎶樿澶勬崲鎴?鍦嗙偣鎻愮ず鐮?锛?脳3 鐨勫渾鐐癸紝鎻愮ず"杩欓噷瑕佽浆"
  *
- * 分成底板 / 凸棱 / 圆点三个部件，各自有颜色 —— 底板暗一点，
- * 凸棱和圆点被摸得发亮，所以更亮。
+ * 鍒嗘垚搴曟澘 / 鍑告１ / 鍦嗙偣涓変釜閮ㄤ欢锛屽悇鑷湁棰滆壊 鈥斺€?搴曟澘鏆椾竴鐐癸紝
+ * 鍑告１鍜屽渾鐐硅鎽稿緱鍙戜寒锛屾墍浠ユ洿浜€?
  */
 const TILE_LEN = 0.30;
 const BAR_W = 0.055;
@@ -988,10 +988,10 @@ function buildTactile(scene) {
         const cx = a.x + dx * t;
         const cz = a.z + dz * t;
 
-        // 底板：四周各缩进一点，缝就出来了
+        // 搴曟澘锛氬洓鍛ㄥ悇缂╄繘涓€鐐癸紝缂濆氨鍑烘潵浜?
         base.beam(cx, 0.004, cz, ux, uz, step - GROUT, width - GROUT, BASE_H);
 
-        // 4 条纵向凸棱
+        // 4 鏉＄旱鍚戝嚫妫?
         for (let r = 0; r < 4; r++) {
           const off = -halfW + (r + 0.5) * width / 4;
           bars.beam(
@@ -1001,7 +1001,7 @@ function buildTactile(scene) {
         }
       }
 
-      // 折角：铺一块圆点提示砖
+      // 鎶樿锛氶摵涓€鍧楀渾鐐规彁绀虹爾
       if (i < pts.length - 2) {
         for (let gx = -1; gx <= 1; gx++) {
           for (let gz = -1; gz <= 1; gz++) {
@@ -1021,7 +1021,7 @@ function buildTactile(scene) {
     { mesh: dots.build(), color: [0.70, 0.58, 0.36], glow: 0.14 }
   ];
 
-  // —— 路面标线（只在 scene.json 带 marks 时生成）：斑马线 / 车道虚线 ——
+  // 鈥斺€?璺潰鏍囩嚎锛堝彧鍦?scene.json 甯?marks 鏃剁敓鎴愶級锛氭枒椹嚎 / 杞﹂亾铏氱嚎 鈥斺€?
   const marks = (scene.json && scene.json.marks) || [];
   if (marks.length) {
     const white = new Builder();
@@ -1046,10 +1046,10 @@ function buildTactile(scene) {
     parts.push({ mesh: yellow.build(), color: [0.80, 0.66, 0.28], glow: 0.05 });
   }
 
-  // —— 环境地面：混凝土 / 草地 ——
-  // 以前敲杖只照得亮盲道砖，一离开盲道就"没有环境"了。
-  // 现在把 scene.json 里所有 rect 类型的地面也铺成 2m 见方的格子，
-  // 由 sonar 的 reveal 半径一起点亮（比盲道砖照得远：整圈 CANE_RANGE）。
+  // 鈥斺€?鐜鍦伴潰锛氭贩鍑濆湡 / 鑽夊湴 鈥斺€?
+  // 浠ュ墠鏁叉潠鍙収寰椾寒鐩查亾鐮栵紝涓€绂诲紑鐩查亾灏?娌℃湁鐜"浜嗐€?
+  // 鐜板湪鎶?scene.json 閲屾墍鏈?rect 绫诲瀷鐨勫湴闈篃閾烘垚 2m 瑙佹柟鐨勬牸瀛愶紝
+  // 鐢?sonar 鐨?reveal 鍗婂緞涓€璧风偣浜紙姣旂洸閬撶爾鐓у緱杩滐細鏁村湀 CANE_RANGE锛夈€?
   const groundConcrete = new Builder();
   const groundGrass = new Builder();
   const CELL = 2.0;
@@ -1085,14 +1085,14 @@ function buildTactile(scene) {
   if (gcMesh.count > 0) {
     parts.push({
       mesh: gcMesh, color: [0.50, 0.58, 0.70], glow: 0.02,
-      ground: true, alphaMul: 0.55
+      ground: true, alphaMul: 0.78
     });
   }
   const ggMesh = groundGrass.build();
   if (ggMesh.count > 0) {
     parts.push({
       mesh: ggMesh, color: [0.30, 0.58, 0.38], glow: 0.02,
-      ground: true, alphaMul: 0.55
+      ground: true, alphaMul: 0.78
     });
   }
 
@@ -1107,7 +1107,7 @@ export function tactileMeshFor(scene) {
   return tactileMesh;
 }
 
-/* ------------------------- 帧 ------------------------- */
+/* ------------------------- 甯?------------------------- */
 
 const camera = { x: 0, z: 0, heading: 0 };
 
@@ -1164,7 +1164,7 @@ export function drawMesh(mesh, color, glow, alpha, fadeRadius = 999) {
   gl.drawArrays(gl.TRIANGLES, 0, rec.count);
 }
 
-/** 目标对应的部件数组：[{ mesh, color, glow }] */
+/** 鐩爣瀵瑰簲鐨勯儴浠舵暟缁勶細[{ mesh, color, glow }] */
 export function modelFor(target) {
   if (!ok || !target) return null;
 
