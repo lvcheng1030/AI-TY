@@ -50,6 +50,16 @@
       "priority": 55, "ttlMs": 1800, "waveformProfile": "pulse",
       "frequencyBand": "low-mid", "transientType": "short", "duration": 500,
       "intensity": 0.6, "confidence": 0.85
+    },
+    "page_turn": {
+      "priority": 36, "ttlMs": 1400, "waveformProfile": "cloud",
+      "frequencyBand": "high", "transientType": "short", "duration": 550,
+      "intensity": 0.32, "confidence": 0.75
+    },
+    "writing": {
+      "priority": 34, "ttlMs": 2200, "waveformProfile": "ripple",
+      "frequencyBand": "high", "transientType": "sustained", "duration": 1600,
+      "intensity": 0.3, "confidence": 0.75
     }
   },
 
@@ -81,7 +91,9 @@
       "cane": ["盲道：导盲砖敲击", "【盲道】盲杖敲击"],
       "wind": ["风：风声"],
       "bell": ["自行车：铃"],
-      "door": ["门：锁芯转动", "门：打开"]
+      "door": ["门：锁芯转动", "门：打开"],
+      "page_turn": ["阅览室：翻书声"],
+      "writing": ["阅览室：写字声"]
     }
   },
 
@@ -102,7 +114,9 @@
       "cane": "#ffe08a",
       "wind": "#6f93c4",
       "bell": "#b79cff",
-      "door": "#8fd6a4"
+      "door": "#8fd6a4",
+      "page_turn": "#d9c7a3",
+      "writing": "#cdb98a"
     },
     "profiles": {
       "spike": { "bars": 14, "width": 0.9, "attack": 0.15 },

@@ -8,6 +8,44 @@
 
 ---
 
+## T-014 · 阅览室去掉车声，换成翻书 / 写字声
+
+| 项 | 值 |
+| --- | --- |
+| 日期 | 2026-12-21 |
+| 来源 | 反馈：盲文阅览室里不该有汽车音效 |
+| 验证 | 无头 Edge：场景 2 等 16 秒无车、翻书/写字各响一次；场景 1 仍会来车（10/10）；e2e 3/3 |
+
+### 一、原因
+
+`main.js` 的 tick 里 `traffic.update(dt, p)` 对所有场景都调用，只有隐藏关会跳过。
+所以进了「盲文阅览室」仍会随机刷车、按喇叭 —— 车从室内穿墙而过。
+
+### 二、改了什么
+
+- `src/world/traffic.js`：`update()` 开头加场景判断，只有 `dorm_to_teach` 才会有车。
+- `src/audio/materials.js`：新增 `synthAmbient()`，现场合成 `page_turn_a/b`（约 0.5–0.6 秒）
+  与 `writing_a/b`（约 1.6–1.9 秒，带换笔停顿）—— 和脚步声一样不依赖素材文件。
+- `src/world/readingRoom.js`（新）：`braille_reading_room` 且游戏开始后，每 5–11 秒
+  从房间四个位置随机传来一次翻书或写字声；`SESSION_START` 开始、`SESSION_END` 停。
+- `src/audio/soundEvents.js` + `content/sound-config.json`：新增 `page_turn` / `writing`
+  HUD 类别（`阅览室：翻书声` / `阅览室：写字声`）。
+- `src/main.js`：接线 init / update。
+
+### 三、验证
+
+| 检查 | 实测 |
+| --- | --- |
+| 场景 2 等 16 秒 | 刷车事件 0 条，`traffic.state()` 始终 null |
+| 翻书/写字响起 | 16 秒内 2 次：`writing_a`、`page_turn_a` |
+| 合成缓冲 | 四种都有；RMS 0.08–0.10（不是静音）；翻书 0.52s < 写字 1.55s |
+| HUD 通道 | active 里出现 `page_turn` / `writing` |
+| 场景 1 | 仍刷车（spawn 1 条）；`readingRoom.played = 0` |
+| 运行期异常 | 0 |
+| `tools/e2e_smoke.mjs` | 场景 1 3/3、completed、consoleErrors 空 |
+
+---
+
 ## T-013 · 321 剧情字幕（点击类交互叙事）
 
 | 项 | 值 |

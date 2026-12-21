@@ -1,0 +1,143 @@
+/**
+ * 盲文阅览室的环境小事件：翻书声、写字声
+ *
+ * 阅览室在图书馆里，不该听见马路上的车。
+ * 这里在游戏开始后，隔几秒从房间某个位置随机传来一次翻书或写字声，
+ * 用 HRTF 定位 —— 玩家可以靠它确认「这屋里还有别人」，但不会看到人。
+ *
+ * 声音本身在 src/audio/materials.js 里现场合成（page_turn_a/b、writing_a/b），
+ * 不增加素材文件；双模态 HUD 开着时也会收到一条对应字幕/声纹。
+ */
+
+import { bus } from '../core/bus.js';
+import { EVENTS } from '../core/contracts.js';
+import * as scene from './scene.js';
+import * as audio from '../audio/engine.js';
+import * as sounds from '../audio/soundEvents.js';
+
+const SCENE_ID = 'braille_reading_room';
+
+// 房间里的几个位置（x,z）：左右两侧书架边、靠窗桌。
+// 不要求精确落在某个模型上 —— 只要听起来「从那边传来」就够了。
+const SPOTS = [
+  { audio: 'page_turn_a', pos: [2.5, -5.3], gain: 0.62 },
+  { audio: 'page_turn_b', pos: [-2.6, -10.8], gain: 0.56 },
+  { audio: 'writing_a', pos: [3.1, -13.4], gain: 0.50 },
+  { audio: 'writing_b', pos: [-3.2, -4.0], gain: 0.50 }
+];
+
+const FIRST_MIN = 3.5;   // 进场后多久传来第一声（秒）
+const FIRST_MAX = 7.5;
+const GAP_MIN = 5.0;     // 之后每两声之间的间隔（秒）
+const GAP_MAX = 11.0;
+
+let inited = false;
+let armed = false;
+let clock = 0;
+let nextAt = FIRST_MIN;
+let lastSpot = null;
+let live = [];
+
+const stats = { played: 0, last: null };
+
+/* ------------------------- 生命周期 ------------------------- */
+
+export function init() {
+  if (inited) return;
+  inited = true;
+
+  bus.on(EVENTS.SCENE_LOADED, disarm);
+  bus.on(EVENTS.SESSION_START, arm);
+  bus.on(EVENTS.SESSION_END, disarm);
+
+  disarm();
+
+  if (typeof window !== 'undefined') window.__readingRoomDebug = debugState;
+}
+
+function arm() {
+  disarm();
+  armed = true;
+  clock = 0;
+  nextAt = FIRST_MIN + Math.random() * (FIRST_MAX - FIRST_MIN);
+}
+
+function disarm() {
+  armed = false;
+  for (const it of live) {
+    clearTimeout(it.timer);
+    try { audio.stopSource(it.id); } catch (_) {}
+  }
+  live = [];
+}
+
+/* ------------------------- 每帧 ------------------------- */
+
+export function update(dt, p) {
+  if (!armed) return;
+
+  const cur = scene.getCurrent();
+  if (!cur || cur.id !== SCENE_ID) return;
+  if (!audio.isReady()) return;
+
+  clock += dt;
+  if (clock < nextAt) return;
+
+  clock = 0;
+  nextAt = GAP_MIN + Math.random() * (GAP_MAX - GAP_MIN);
+  playOne(p);
+}
+
+function playOne(p) {
+  if (!SPOTS.length) return;
+
+  // 尽量不连着两次响在同一个位置
+  let pick = SPOTS[Math.floor(Math.random() * SPOTS.length)];
+  if (SPOTS.length > 1) {
+    let guard = 0;
+    while (pick === lastSpot && guard++ < 3) {
+      pick = SPOTS[Math.floor(Math.random() * SPOTS.length)];
+    }
+  }
+  lastSpot = pick;
+
+  const id = audio.createSource({
+    pos: { x: pick.pos[0], z: pick.pos[1] },
+    audio: pick.audio,
+    loop: false,
+    gain: pick.gain
+  });
+  if (!id) return;
+
+  // 一次性声音：等它自然播完后，从引擎的声源表里移除
+  const timer = setTimeout(() => {
+    live = live.filter((x) => x.id !== id);
+    try { audio.stopSource(id); } catch (_) {}
+  }, 3200);
+  live.push({ id, timer });
+
+  // 双模态声音显示（若开着）也记一条
+  try {
+    sounds.emitterEvent(p, { audio: pick.audio, pos: pick.pos, gain: pick.gain });
+  } catch (_) {}
+
+  stats.played += 1;
+  stats.last = { audio: pick.audio, pos: pick.pos, at: Date.now() };
+}
+
+/* ------------------------- 调试 ------------------------- */
+
+export function debugState() {
+  const cur = scene.getCurrent();
+  return {
+    armed,
+    sceneId: cur ? cur.id : null,
+    clock,
+    nextAt,
+    live: live.length,
+    played: stats.played,
+    last: stats.last
+  };
+}
+
+export default { init, update, debugState };

@@ -37,6 +37,8 @@ import * as tasks from './game/tasks.js';
 import * as session from './game/session.js';
 // —— 随机车辆事件 ——
 import * as traffic from './world/traffic.js';
+// —— 阅览室里的翻书 / 写字声 ——
+import * as readingRoom from './world/readingRoom.js';
 // —— 隐藏剧情 ——
 import * as horror from './game/horror.js';
 // —— 盲文关卡 ——
@@ -79,6 +81,9 @@ function boot() {
 
   // 2.5) 随机车辆：右侧马路上偶尔会有车开过去
   traffic.init();
+
+  // 2.55) 阅览室环境声：隔一会儿从屋里某个位置传来翻书 / 写字声
+  readingRoom.init();
 
   // 2.6) 隐藏剧情：在路灯附近敲杖会听到西边草地里异常的声音
   horror.init();
@@ -347,6 +352,9 @@ function startLoop() {
 
       // 盲文关卡：靠近盲文牌/门禁的提示与交互
       braille.update(dt, p);
+
+      // 阅览室环境声：翻书、写字
+      readingRoom.update(dt, p);
 
       // 双模态声音显示：环境声源周期性采样（同学 / 车流 / 风 / 铃）
       ambienceSampleTimer += dt;
