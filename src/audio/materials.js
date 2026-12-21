@@ -26,6 +26,8 @@ const missingSet = new Set();
 /** 各路面脚步的合成参数：盲道最脆、水泥中等、草地最闷 */
 const STEP_PROFILE = {
   [SURFACES.TACTILE]:  { freq: 2100, decay: 1100, noise: 0.30, body: 0.55, dur: 0.055 },
+  // 圆点提示砖：比条形砖更碎、更密，像脚底压过一排凸点 —— 两下短促的「嗒嗒」
+  [SURFACES.TACTILE_TURN]: { freq: 2800, decay: 1500, noise: 0.50, body: 0.42, dur: 0.085, taps: 2, tapGap: 0.026 },
   [SURFACES.CONCRETE]: { freq: 900,  decay: 680,  noise: 0.45, body: 0.60, dur: 0.085 },
   [SURFACES.GRASS]:    { freq: 420,  decay: 360,  noise: 0.70, body: 0.25, dur: 0.130 }
 };
@@ -38,6 +40,12 @@ export const MANIFEST = Object.freeze({
 
 const BASE = './assets';
 const EXT = '.mp3';
+
+/**
+ * 阅览室里的一次性环境声：翻书、写字。
+ * 和脚步声一样现场合成 —— 不增加素材文件，也不依赖网络。
+ */
+const SYNTH_AMBIENT = new Set(['page_turn_a', 'page_turn_b', 'writing_a', 'writing_b']);
 
 /* ------------------------- 加载 ------------------------- */
 
@@ -112,7 +120,17 @@ function decode(audioCtx, arrayBuffer) {
 
 /** 取一个已加载的素材；没有则返回 null，调用方自行兜底 */
 export function getBuffer(ctx, name) {
-  return buffers.get(name) || null;
+  if (!ctx) return null;
+  if (buffers.has(name)) return buffers.get(name);
+
+  // 翻书 / 写字：现场合成，第一次用到时生成并缓存
+  if (SYNTH_AMBIENT.has(name)) {
+    const buf = synthAmbient(ctx, name);
+    buffers.set(name, buf);
+    return buf;
+  }
+
+  return null;
 }
 
 /** 是否已加载某素材 */
@@ -127,7 +145,7 @@ export function missingList() {
 
 /** 已加载的素材名（不含内部合成缓冲） */
 export function loadedList() {
-  return Array.from(buffers.keys()).filter(k => !k.startsWith('__'));
+  return Array.from(buffers.keys()).filter(k => !k.startsWith('__') && !SYNTH_AMBIENT.has(k));
 }
 
 /**
@@ -137,6 +155,7 @@ export function scan() {
   const out = { amb: [], foot: {}, sfx: [] };
   for (const name of MANIFEST.amb) out.amb.push({ name, loaded: has(name) });
   for (const name of MANIFEST.sfx) out.sfx.push({ name, loaded: has(name) });
+  for (const name of SYNTH_AMBIENT) out.amb.push({ name, loaded: true, synthesized: true });
   for (const s of Object.values(SURFACES)) out.foot[s] = 'synthesized';
   return out;
 }
@@ -146,8 +165,11 @@ export function scan() {
 /**
  * 取脚步音频。**始终返回有效 AudioBuffer** —— 全部现场合成。
  *
- * 三种路面的差异是作品的核心信息之一（踩到盲道要能听出来），
+ * 各种路面的差异是作品的核心信息之一（踩到盲道、踩到拐角提示砖都要能听出来），
  * 所以这一步不能依赖外部素材，否则一旦缺文件整个机制就失效。
+ *
+ * 条形引导砖 = 一声清脆的「嗒」；圆点提示砖 = 两声更短促的「嗒嗒」。
+ * 这个区分模拟的是脚底压过不同凸起（条 vs 圆点）的触感差异。
  *
  * @param {AudioContext} ctx
  * @param {string} surface 取自 SURFACES
@@ -167,11 +189,112 @@ export function getFootstepBuffer(ctx, surface) {
     const t = i / ctx.sampleRate;
     const env = Math.exp(-t * p.decay);
     const noise = (Math.random() * 2 - 1) * p.noise;
-    const body = Math.sin(2 * Math.PI * p.freq * t) * p.body;
-    d[i] = (noise + body) * env;
+
+    // taps > 1：同一只脚落在一排凸点上，压出几声连续的「嗒」
+    const taps = p.taps || 1;
+    const tapGap = p.tapGap || 0;
+    let body = 0;
+    for (let k = 0; k < taps; k++) {
+      const tk = t - k * tapGap;
+      if (tk < 0) continue;
+      body += Math.sin(2 * Math.PI * p.freq * tk) *
+              Math.exp(-tk * p.decay) *
+              (k === 0 ? 1 : 0.7);
+    }
+
+    d[i] = noise * env + body * p.body;
   }
 
   buffers.set(key, buf);
+  return buf;
+}
+
+/**
+ * 合成一次性的阅览室环境声（翻书 / 写字）。
+ *
+ * 没有对应 mp3 素材 —— 和脚步声一样由浏览器现场生成，
+ * 第一次用到时合成并缓存。参数只影响听感，不影响玩法机制。
+ *
+ * @param {AudioContext} ctx
+ * @param {'page_turn_a'|'page_turn_b'|'writing_a'|'writing_b'} name
+ * @returns {AudioBuffer}
+ */
+function synthAmbient(ctx, name) {
+  const sr = ctx.sampleRate;
+  const variant = name.endsWith('_b') ? 1 : 0;
+  const isPage = name.startsWith('page_turn');
+  const dur = isPage ? (variant ? 0.62 : 0.52) : (variant ? 1.85 : 1.55);
+  const len = Math.max(1, Math.floor(sr * dur));
+  const buf = ctx.createBuffer(1, len, sr);
+  const d = buf.getChannelData(0);
+
+  // 纸面摩擦：白噪声削成一条偏高频的窄带
+  const hpHz = isPage ? 1100 : 1700;
+  const lpHz = isPage ? 6200 : 4800;
+  const hpA = 1 / (1 + (2 * Math.PI * hpHz) / sr);
+  const lpB = 1 - Math.exp((-2 * Math.PI * lpHz) / sr);
+
+  let hpOut = 0;
+  let hpPrevIn = 0;
+  let lpOut = 0;
+
+  // 写字：先排出每一笔的起止，笔与笔之间留一点停顿
+  const strokes = [];
+  if (!isPage) {
+    let t0 = 0.06 + Math.random() * 0.05;
+    while (t0 < dur - 0.15) {
+      const sl = 0.09 + Math.random() * 0.16;
+      strokes.push([t0, Math.min(dur, t0 + sl)]);
+      t0 += sl + 0.035 + Math.random() * 0.08;
+    }
+  }
+
+  let peak = 1e-6;
+
+  for (let i = 0; i < len; i++) {
+    const t = i / sr;
+    const u = t / dur;
+
+    const x = Math.random() * 2 - 1;
+    const hp = hpA * (hpOut + x - hpPrevIn);
+    hpOut = hp;
+    hpPrevIn = x;
+    lpOut += lpB * (hp - lpOut);
+    let y = lpOut;
+
+    if (isPage) {
+      // 翻书：一下掀起、一下落下，纸页边缘还带一点抖动
+      const lift = Math.exp(-Math.pow((u - 0.28) / 0.20, 2));
+      const drop = 0.7 * Math.exp(-Math.pow((u - 0.66) / 0.18, 2));
+      const flutter = 0.78 + 0.22 * Math.sin(2 * Math.PI * (31 + 9 * variant) * t + variant);
+      const fadeIn = Math.min(1, t / 0.02);
+      const fadeOut = Math.min(1, (dur - t) / 0.05);
+      y *= (lift + drop) * flutter * fadeIn * fadeOut;
+    } else {
+      // 写字：一笔一笔的沙沙声
+      let env = 0;
+      for (let s = 0; s < strokes.length; s++) {
+        const a = strokes[s][0];
+        const b = strokes[s][1];
+        if (t >= a && t < b) {
+          const k = (t - a) / (b - a);
+          env = Math.pow(Math.sin(Math.PI * k), 0.55);
+          break;
+        }
+      }
+      const scratch = 0.75 + 0.25 * Math.sin(2 * Math.PI * 42 * t + variant);
+      y *= env * scratch;
+    }
+
+    d[i] = y;
+    const ay = Math.abs(y);
+    if (ay > peak) peak = ay;
+  }
+
+  // 统一响度，距离由定位器的 inverse 模型和 gain 决定
+  const norm = 0.45 / peak;
+  for (let i = 0; i < len; i++) d[i] *= norm;
+
   return buf;
 }
 

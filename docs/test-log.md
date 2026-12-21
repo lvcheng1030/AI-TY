@@ -8,6 +8,205 @@
 
 ---
 
+## T-017 · 盲文牌按 E“没反应”：面板被内联样式永久隐藏
+
+| 项 | 值 |
+| --- | --- |
+| 日期 | 2026-12-21 |
+| 来源 | 用户反馈：按 E 交互阅读盲文牌没有反应 |
+| 验证 | 面板可见性 8/8；321 全流程 15/15 |
+
+### 一、定位
+
+`src/game/braille.js` 的 `resetState()` 在 `SESSION_START` 时写了
+`panelEl.style.display = 'none'`。`openPlate()` / `openKeypad()` 只做
+`panelEl.classList.add('on')`，而 CSS `#t6-braille-panel.on { display:block }`
+优先级低于内联样式。结果：面板的 class 对了、文字也写进去了，
+计算后的 `display` 仍是 `none` —— 按 E 看起来完全没反应（门禁面板同样中招）。
+
+之前的验证只断言“面板对象有 on 类”，没有检查它是否真的可见，所以没有发现。
+
+### 二、修复
+
+- `resetState()` 改为只 `classList.remove('on')`，删掉内联 `style.display = 'none'`。
+- 显隐统一由 `#t6-braille-panel.on` 决定；`closePanel()` 仍然移除 `on`。
+
+### 三、验证
+
+| 检查 | 实测 |
+| --- | --- |
+| 盲文牌按 E | `display:block`，540×350，标题「盲文牌 · 你摸到的点字」 |
+| 再按 E | `display:none`，0×0 |
+| 门禁按 E | 面板可见（540×501），数字键盘 `display:grid` |
+| 数字键输入 | 回显 321 |
+| 321 全流程（含门禁 / 结局字幕 / 结算） | 15/15 |
+| 运行期异常 | 0 |
+
+---
+
+## T-016 · 合入 v2 双模态声层（并补齐提示砖 / 阅览室事件）
+
+| 项 | 值 |
+| --- | --- |
+| 日期 | 2026-12-21 |
+| 来源 | 从 GitHub 拉取 `sdffffafafaSD` 的 `feat/dual-modal-sound-display` |
+| 验证 | v2 Node 35/35；默认 v2 浏览器 6/6；`world.test.html` 38/38；e2e 3/3；321 剧情 15/15 |
+
+### 一、合并
+
+- 合并 `origin/feat/dual-modal-sound-display`（537dcb8：默认启用 v2 声层，
+  `?sound=legacy` 切回旧版）。
+- 冲突只有 `src/main.js` 一处：阅览室 `readingRoom.update()` 始终执行；
+  legacy 的环境声采样只在 `!USE_SOUND_V2` 时执行。
+- 默认声层由 legacy 变为 v2（开关 Alt+1/2/3/4）；legacy 仍可通过
+  `?sound=legacy` 使用（V/B/N/M）。
+
+### 二、补齐 v2 对本次新增声源的识别
+
+合并时发现 v2 不认识我们刚加的 `tactile_turn` 与阅览室声：
+
+- `src/sound/sound-event-adapter.js`：`SURFACE_FEATURES` 加 `tactile_turn`；
+  该路面的脚步子类为 `turn`，动作文本「提示砖」；拐杖探测也接受 `tactile_turn`。
+- `src/core/blind-path-classifier.js`：`tactile_turn` 按盲道确认，不落进“未知地形”。
+- `src/config/sound_map.yaml` / `subtitle_map.yaml` / `soundprint_style.json`：
+  `footstep_blind.turn` → 「盲道：提示砖」；新增 `page_turn` / `writing` 类别
+  （字幕「阅览室：翻书声 / 写字声」）。
+- `src/world/readingRoom.js` + `src/main.js`：v2 挂载后把 `handle.soundBus`
+  注入阅览室，翻书/写字同时进入 v2 的字幕与声纹。
+
+### 三、验证
+
+| 检查 | 实测 |
+| --- | --- |
+| `node --test`（v2 声音相关 7 个文件） | **35/35**（新增提示砖/配置断言） |
+| 默认 v2 浏览器（`?scene=scene2`） | 6/6；写字事件进入 v2；提示砖 → `footstep_blind/turn`，字幕「盲道：提示砖」 |
+| 运行期异常 | 0 |
+| `tests/world.test.html` | 38/38 |
+| `tools/e2e_smoke.mjs` | 3/3、completed、consoleErrors 空 |
+| 321 剧情字幕全流程 | 15/15 |
+
+---
+
+## T-015 · 盲道拐角 = 圆点提示砖（听觉 / 读屏 / HUD 的模拟）
+
+| 项 | 值 |
+| --- | --- |
+| 日期 | 2026-12-21 |
+| 来源 | 提问：盲道拐弯处地砖不一样，游戏如何模仿 |
+| 验证 | 几何断言 14/14；`world.test.html` 38/38（新增 5 条）；浏览器 13/13；e2e 3/3 |
+
+### 一、现实依据
+
+盲道由两种砖组成：**条形引导砖**（直行，脚底是一道道凸棱）和
+**圆点提示砖**（拐角、岔口、终点，脚底是一排排圆点，提示「注意这里」）。
+
+原来游戏只有 webgl 视觉画了圆点提示砖，`surfaceAt()` 仍返回 `tactile` ——
+脚步声、读屏、HUD 都区分不出来，玩家只能“看见”，不能“踩出来”。
+
+### 二、改了什么
+
+- `src/world/scene.js`：加载盲道折线时找「转向角 ≥ 20°」的内部顶点，记为 `turnNodes`；
+  `surfaceAt()` 在拐角半径内返回新路面 `tactile_turn`（半径 = max(0.45, 宽度×0.55)）。
+  共线的采样点不算拐角；终点不铺提示砖。
+- `src/core/contracts.js`：`SURFACES` 增加 `TACTILE_TURN`（只增不改）。
+- `src/audio/materials.js`：新增 `tactile_turn` 脚步合成参数 —— 比条形砖更高更脆的
+  两下短促「嗒嗒」（taps=2，间隔 26ms）；条形砖仍是一声「嗒」。
+- `src/audio/soundEvents.js` + `content/sound-config.json`：新增 HUD 类别 `tactile_turn`，
+  字幕「盲道：提示砖 / 拐角提示砖」，声纹颜色 `#f5a65b`，归入盲道分类。
+- `src/ui/screens.js`：`SURFACE_LABELS` 加「盲道提示砖」，踩上去读屏播报「路面：盲道提示砖。」
+- `tests/world.test.js`：新增 5 条拐角/共线断言（总数 33 → 38）。
+
+### 三、验证
+
+| 检查 | 实测 |
+| --- | --- |
+| 几何（Node 断言） | 14/14：拐角、边缘、共线、场景 1 与 2 的拐角 |
+| `tests/world.test.html` | **38/38** |
+| 浏览器（`?scene=scene2`，传送到拐角） | 玩家路面 `tactile_turn`；音频引擎同步 |
+| 脚步缓冲 | 条形砖 0.055s 单脉冲；提示砖 0.085s，第二下峰值 0.258（条形砖为 0） |
+| HUD | SoundEvent 类别 `tactile_turn`，字幕「盲道：提示砖」 |
+| 读屏 | 「路面：盲道提示砖。」 |
+| 离开拐角 | 回到 `tactile` |
+| 运行期异常 | 0 |
+| e2e | 3/3、completed、consoleErrors 空 |
+
+---
+
+## T-014 · 阅览室去掉车声，换成翻书 / 写字声
+
+| 项 | 值 |
+| --- | --- |
+| 日期 | 2026-12-21 |
+| 来源 | 反馈：盲文阅览室里不该有汽车音效 |
+| 验证 | 无头 Edge：场景 2 等 16 秒无车、翻书/写字各响一次；场景 1 仍会来车（10/10）；e2e 3/3 |
+
+### 一、原因
+
+`main.js` 的 tick 里 `traffic.update(dt, p)` 对所有场景都调用，只有隐藏关会跳过。
+所以进了「盲文阅览室」仍会随机刷车、按喇叭 —— 车从室内穿墙而过。
+
+### 二、改了什么
+
+- `src/world/traffic.js`：`update()` 开头加场景判断，只有 `dorm_to_teach` 才会有车。
+- `src/audio/materials.js`：新增 `synthAmbient()`，现场合成 `page_turn_a/b`（约 0.5–0.6 秒）
+  与 `writing_a/b`（约 1.6–1.9 秒，带换笔停顿）—— 和脚步声一样不依赖素材文件。
+- `src/world/readingRoom.js`（新）：`braille_reading_room` 且游戏开始后，每 5–11 秒
+  从房间四个位置随机传来一次翻书或写字声；`SESSION_START` 开始、`SESSION_END` 停。
+- `src/audio/soundEvents.js` + `content/sound-config.json`：新增 `page_turn` / `writing`
+  HUD 类别（`阅览室：翻书声` / `阅览室：写字声`）。
+- `src/main.js`：接线 init / update。
+
+### 三、验证
+
+| 检查 | 实测 |
+| --- | --- |
+| 场景 2 等 16 秒 | 刷车事件 0 条，`traffic.state()` 始终 null |
+| 翻书/写字响起 | 16 秒内 2 次：`writing_a`、`page_turn_a` |
+| 合成缓冲 | 四种都有；RMS 0.08–0.10（不是静音）；翻书 0.52s < 写字 1.55s |
+| HUD 通道 | active 里出现 `page_turn` / `writing` |
+| 场景 1 | 仍刷车（spawn 1 条）；`readingRoom.played = 0` |
+| 运行期异常 | 0 |
+| `tools/e2e_smoke.mjs` | 场景 1 3/3、completed、consoleErrors 空 |
+
+---
+
+## T-013 · 321 剧情字幕（点击类交互叙事）
+
+| 项 | 值 |
+| --- | --- |
+| 日期 | 2026-12-21 |
+| 来源 | 需求：以 321 为剧情，模仿点击类交互游戏，字幕形式显示 |
+| 验证 | 无头 Edge 走完整个 321 关，15/15 通过 |
+
+### 一、做了什么
+
+- 新增 `content/story321.json`：开场 7 句 + 结局 12 句。
+- 新增 `src/ui/story.js`：字幕播放器。点击 / 空格 / 回车 / → 推进；
+  打字时先补全、再换句；Esc 或「跳过剧情」可跳过；播放期间捕获并吃掉键盘。
+- 进入「盲文阅览室」后，`SESSION_START` 自动播开场字幕；
+  门打开后，`braille.js` 在 `emit(TASK_DONE)` 之前调用 `story.playOutro()`
+  —— 否则 session 的 5 秒自动结算会在字幕播到一半时切走。
+
+### 二、验证结果 15/15
+
+| 检查项 | 实测 |
+| --- | --- |
+| 开场字幕出现，第 1 句，进度 1/7 | ✅ |
+| 剧情播放时按 W 不动 | ✅ (0,0) → (0,0) |
+| 点击进第 2 句 → 再点补全 → 空格进第 3 句 | ✅ |
+| 开场字幕播完 | ✅ 10 次点击 |
+| 播完后按 W 可以走 | ✅ 0.94 米 |
+| 门禁按 E + 输入 321 → 结局字幕（1/12，「咔哒」） | ✅ |
+| 结局字幕播完 → 进入结算页 | ✅ result |
+| 运行期异常 | 0 |
+
+### 三、顺带发现
+
+`speakIntro()` 原来不论哪个场景都会播 L_INTRO_01..03（「你正站在宿舍门口……」）。
+进了盲文阅览室后这句是错的；现在 321 关跳过这段旁白，由开场字幕承担。
+
+---
+
 ## T-012 · 自行车提前到 5 秒处，撞击后加语音提示
 
 | 项 | 值 |
@@ -884,6 +1083,27 @@ T4 只拥有 `asr.js` / `intents.js` / `intents.cases.json`，
 ### 待验证
 
 - **回声延迟能否表达距离**：0.2–1.5 秒区间内人耳能否稳定分辨远近。这是"敲杖"机制成立的前提（机制来源见 `docs/references.md` 中 finding-echo 一条）。
+
+---
+
+## 2026-12-21 · 双模态声音辅助显示 v2（Part A 字幕 / Part B 声纹）+ 与 legacy 兼容
+
+**环境**：Windows；Node 24.22.3；Edge 无头模式；本地静态服务器 `127.0.0.1:8766`。
+**合并基线**：`origin/main` = `b46aa10`（含队友 legacy `soundHud`、恐怖关、盲文、小地图、剧情）。
+
+| 检查 | 结果 |
+| --- | --- |
+| `node --test`（7 个声音相关测试文件，含新增的 adapter 测试） | **32 / 32 通过** |
+| `node --experimental-test-coverage --test ...` | 行覆盖率 74.70%（新增的 adapter 把 scene/player 的默认 import 也纳入统计） |
+| `tests/sound-event-adapter.test.js` | 真实 `sound:footstep` → 盲道/普通脚步；`sound:horn` → 汽车喇叭（带方向/距离/长按）；emitter 采样 |
+| 手动测试台 `tests/dual-mode-lab.html?auto=all`（无头 Edge） | 无 JS 错误；字幕 4 行、声纹 4 项；字幕分别为 `汽车：警示鸣笛 >`、`【盲道】脚步声 >`、`< 同学：喧闹`、`^ 人行道：脚步声`；盲道项 `data-blind=1`、双环/点阵/菱形 |
+| 游戏主页启动 · 默认 v2（无头 Edge，6 秒） | 无 JS 错误；v2 的 `snd-subtitles` / `snd-soundprint` / `snd-a11y-panel` 已挂载；没有 legacy 的 `#sound-subtitles` |
+| 游戏主页启动 · `?sound=legacy`（无头 Edge，6 秒） | 无 JS 错误；`#sound-subtitles` 由 legacy 创建；没有 v2 的 `snd-subtitles` |
+| 原有测试页 `tests/world.test.html`、`tests/intents.test.html` | 均显示“全部通过”，无回归 |
+
+**据此确认**：两套双模态实现不会同时初始化（默认 v2，`?sound=legacy` 切回）；v2 直接消费 `engine.js` / `traffic.js` 的真实脚步与喇叭事件；盲道与普通脚步不合并、未知路面只判疑似、开关互相独立。
+
+**仍待人工复核**：真实视觉可读性（1366×768 下声纹弧/标签是否重叠）、真实耳机下盲道与普通脚步的听感差异，以及振动/提示音在真机上的强度。
 
 ---
 

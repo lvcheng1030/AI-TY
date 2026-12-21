@@ -18,6 +18,7 @@ import { EVENTS } from '../core/contracts.js';
 import * as scene from '../world/scene.js';
 import * as player from '../world/player.js';
 import * as audio from '../audio/engine.js';
+import * as story from '../ui/story.js';
 
 /* ------------------------- 状态 ------------------------- */
 
@@ -63,8 +64,11 @@ function resetState() {
   panelMode = null;
   entry = '';
   near = null;
-  if (panelEl) panelEl.style.display = 'none';
-  if (hintEl) hintEl.textContent = '';
+  // 只通过 .on 类控制显隐：这里曾经写过内联 style.display = 'none'，
+  // 内联样式优先级比 #t6-braille-panel.on { display:block } 高，
+  // 导致按 E 后面板“打开”了却永远看不见。
+  if (panelEl) panelEl.classList.remove('on');
+  if (hintEl) { hintEl.textContent = ''; hintEl.classList.remove('on'); }
 }
 
 function ensureStyle() {
@@ -344,7 +348,12 @@ function submitCode() {
 
     const cur = scene.getCurrent();
     const task = cur && cur.tasks && cur.tasks[0];
-    emit(EVENTS.TASK_DONE, { taskId: task ? task.id : 'braille_solved' });
+    const taskId = task ? task.id : 'braille_solved';
+
+    // 门开之后先把「321」的结局字幕播完，再上报任务完成。
+    // 否则 session 会在 5 秒后自动结算，字幕放到一半就被掐掉。
+    const finish = () => emit(EVENTS.TASK_DONE, { taskId });
+    story.playOutro(cur && cur.id).then(finish, finish);
   } else {
     panelEl.querySelector('#t6-braille-msg').textContent = '密码不对。再摸一遍盲文牌。';
     entry = '';

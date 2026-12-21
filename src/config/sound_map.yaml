@@ -1,0 +1,212 @@
+# 声音事件分类表（SoundEvent 的默认值与分类依据）
+#
+# 新增声音类别只需要改配置，不改核心代码：
+#   1) 在 categories 下加一项
+#   2) 在 subtitle_map.yaml 的同名类别下加字幕模板
+#   3) （可选）在 soundprint_style.json 的 categories 下加声纹样式
+# 详细教程见 README「新增声音类别（3 步）」。
+version: 1
+
+# 所有类别共享的默认值，可被 categories 中同名键覆盖
+defaults:
+  ttlMs: 3200
+  mergeWindowMs: 900
+  priority: 30
+  intensity: 0.6
+  confidence: 1.0
+  waveformProfile: pulse
+  frequencyBand: mid
+  transientType: soft
+  durationMs: 280
+  surfaceType: unknown
+  distance: 20
+
+# 方向分桶（相对听者：0° = 正前，90° = 右，-90° = 左，±180° = 正后）
+direction:
+  centerDeg: 45
+  sideDeg: 135
+
+categories:
+  # 1) 同学喧嚣声：多人说话 / 笑声 / 嘈杂背景
+  classmates:
+    label: 同学喧嚣
+    priority: 35
+    ttlMs: 3600
+    mergeWindowMs: 1200
+    waveformProfile: cloud
+    frequencyBand: broad
+    transientType: sustained
+    durationMs: 900
+    intensity: 0.5
+    defaultSubCategory: chatter
+    defaultActionText: 喧闹
+    labelsBySubCategory:
+      chatter: 喧闹
+      talk: 交谈
+      laugh: 笑声
+
+  # 2) 汽车喇叭声：短促 / 长按 / 警示
+  car_horn:
+    label: 汽车喇叭
+    priority: 80
+    ttlMs: 2200
+    waveformProfile: spike
+    frequencyBand: high
+    transientType: burst
+    durationMs: 450
+    intensity: 0.9
+    defaultSubCategory: short
+    defaultActionText: 鸣笛
+    labelsBySubCategory:
+      short: 鸣笛
+      long: 长按喇叭
+      warning: 警示鸣笛
+
+  # 3) 人行道普通脚步声（水泥 / 砖面 / 草地）
+  footstep_normal:
+    label: 人行道脚步
+    priority: 20
+    ttlMs: 1600
+    waveformProfile: pulse
+    frequencyBand: mid
+    transientType: soft
+    durationMs: 180
+    intensity: 0.4
+    defaultSubCategory: single
+    defaultActionText: 脚步声
+    labelsBySubCategory:
+      single: 脚步声
+      group: 多人脚步
+
+  # 4) 盲道脚步声：硬质导盲砖 / 凸点表面、拐杖敲击
+  #    优先级必须高于普通脚步；字幕与声纹都有独立编码
+  footstep_blind:
+    label: 盲道脚步
+    priority: 70
+    ttlMs: 2400
+    waveformProfile: tactile_spike
+    frequencyBand: high
+    transientType: sharp
+    durationMs: 160
+    intensity: 0.85
+    defaultSubCategory: footstep
+    defaultActionText: 脚步声
+    isBlindPath: true
+    labelsBySubCategory:
+      footstep: 脚步声
+      footstep_plain: 脚步声
+      cane: 导盲砖敲击
+      suspected: 疑似脚步声
+      suspected_cane: 疑似导盲砖敲击
+      turn: 提示砖
+
+  # 可扩展类别：车道 / 风
+  vehicle_traffic:
+    label: 车道车流
+    priority: 28
+    ttlMs: 3200
+    mergeWindowMs: 1400
+    waveformProfile: cloud
+    frequencyBand: low
+    transientType: sustained
+    durationMs: 800
+    intensity: 0.45
+    defaultSubCategory: passing
+    defaultActionText: 车流
+    labelsBySubCategory:
+      passing: 车流
+
+  wind:
+    label: 风
+    priority: 10
+    ttlMs: 3600
+    mergeWindowMs: 1600
+    waveformProfile: cloud
+    frequencyBand: low
+    transientType: sustained
+    durationMs: 1000
+    intensity: 0.3
+    defaultSubCategory: gentle
+    defaultActionText: 微风
+    labelsBySubCategory:
+      gentle: 微风
+      strong: 风声
+
+  # 盲文阅览室的环境小事件：翻书 / 写字（由 readingRoom.js 直接发布）
+  page_turn:
+    label: 阅览室翻书
+    priority: 33
+    ttlMs: 1800
+    mergeWindowMs: 1200
+    waveformProfile: cloud
+    frequencyBand: high
+    transientType: short
+    durationMs: 520
+    intensity: 0.35
+    defaultSubCategory: page
+    defaultActionText: 翻书声
+    labelsBySubCategory:
+      page: 翻书声
+
+  writing:
+    label: 阅览室写字
+    priority: 31
+    ttlMs: 2400
+    mergeWindowMs: 1400
+    waveformProfile: cloud
+    frequencyBand: high
+    transientType: sustained
+    durationMs: 1600
+    intensity: 0.32
+    defaultSubCategory: writing
+    defaultActionText: 写字声
+    labelsBySubCategory:
+      writing: 写字声
+
+# 场景 content/*.json 里 emitter.audio → 声音事件类别。
+# 没有映射的 emitter 不会产生事件（不会报错）。
+emitter_map:
+  crowd: classmates
+  traffic_low: vehicle_traffic
+  wind: wind
+  car_horn: car_horn
+
+# 盲道脚步分类器（详见 docs/blind-path-classifier.md）
+classifier:
+  suspectThreshold: 0.55
+  confirmThreshold: 0.80
+  weights:
+    transientSharp: 0.30
+    frequencyHigh: 0.25
+    clickiness: 0.20
+    rhythmStability: 0.15
+    reflectionCrisp: 0.10
+  tactileConfidence: 0.96
+  tactileCaneConfidence: 0.98
+  nonTactileConfidence: 0.03
+
+# 辅助显示层（默认全部关闭；Alt+1/2/3/4 开关）
+accessibility:
+  defaults:
+    subtitles: false
+    soundprint: false
+    vibration: false
+    audioCue: false
+  shortcuts:
+    subtitles: Alt+Digit1
+    soundprint: Alt+Digit2
+    vibration: Alt+Digit3
+    audioCue: Alt+Digit4
+  storageKey: aity.soundA11y.v1
+  vibrationPatterns:
+    blindConfirmed:
+      - 30
+      - 20
+      - 30
+    blindSuspected:
+      - 18
+  audioCue:
+    frequencyHz: 880
+    durationMs: 70
+    gain: 0.05
+    priorityThreshold: 60

@@ -22,6 +22,7 @@
 import { bus, emit } from '../core/bus.js';
 import { EVENTS } from '../core/contracts.js';
 import * as audio from '../audio/engine.js';
+import * as scene from './scene.js';
 
 const ROAD_X = 6.4;        // 车道中心（人行道右缘在 4.5）
 const SPEED = 8.0;         // 米/秒，约 29 km/h
@@ -64,6 +65,11 @@ export function reset() {
  */
 export function update(dt, p) {
   if (!p || !audio.isReady()) return;
+
+  // 车只属于室外的「宿舍 → 教学楼」场景。
+  // 盲文阅览室是室内，之前这里没做场景判断，玩家会听见车从阅览室穿墙而过。
+  const cur = scene.getCurrent();
+  if (!cur || cur.id !== 'dorm_to_teach') return;
 
   timer += dt * 1000;
 

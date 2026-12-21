@@ -9,6 +9,10 @@
  */
 
 import { distToPolyline, pointInRect, vec } from '../core/vec.js';
+import { SURFACES } from '../core/contracts.js';
+
+/** 折线拐角达到这个角度才算“要转弯”，避免把共线的采样点误当提示砖 */
+const TURN_ANGLE_MIN_DEG = 20;
 
 /** 当前场景的内部结构 */
 let current = null;
@@ -34,9 +38,14 @@ export function load(sceneJson) {
     if (!tile || !tile.type) continue;
 
     if (tile.type === 'tactile' && Array.isArray(tile.points) && tile.points.length >= 2) {
+      const points = tile.points.map(([x, z]) => vec(x, z));
+      const width = typeof tile.width === 'number' ? tile.width : 1.2;
       tactilePaths.push({
-        points: tile.points.map(([x, z]) => vec(x, z)),
-        width: typeof tile.width === 'number' ? tile.width : 1.2
+        points,
+        width,
+        // 拐角处现实里铺的是圆点提示砖；这里把它同时做成一块“提示砖路面”。
+        turnNodes: findTurnNodes(points),
+        turnRadius: Math.max(0.45, width * 0.55)
       });
     } else if (Array.isArray(tile.rect) && tile.rect.length === 4) {
       rects.push({ type: tile.type, rect: tile.rect });
@@ -79,7 +88,16 @@ export function surfaceAt(pos) {
   if (!current) return 'concrete';
 
   for (const path of current.tactilePaths) {
-    if (distToPolyline(pos, path.points) <= path.width / 2) return 'tactile';
+    if (distToPolyline(pos, path.points) > path.width / 2) continue;
+
+    // 走到拐角附近（圆点提示砖铺的那一块）时，路面是另一种触感
+    for (const node of path.turnNodes) {
+      if (Math.hypot(pos.x - node.x, pos.z - node.z) <= path.turnRadius) {
+        return SURFACES.TACTILE_TURN;
+      }
+    }
+
+    return SURFACES.TACTILE;
   }
 
   for (let i = current.rects.length - 1; i >= 0; i--) {
@@ -87,6 +105,30 @@ export function surfaceAt(pos) {
   }
 
   return 'concrete';
+}
+
+/**
+ * 找出折线里真正需要转弯的顶点（不含起点、终点）。
+ * 转向角 = 进入方向与离开方向的夹角；共线直行是 0°。
+ */
+function findTurnNodes(points) {
+  const out = [];
+  for (let i = 1; i < points.length - 1; i++) {
+    const ax = points[i].x - points[i - 1].x;
+    const az = points[i].z - points[i - 1].z;
+    const bx = points[i + 1].x - points[i].x;
+    const bz = points[i + 1].z - points[i].z;
+    const la = Math.hypot(ax, az);
+    const lb = Math.hypot(bx, bz);
+    if (la < 1e-6 || lb < 1e-6) continue;
+
+    const cosine = Math.max(-1, Math.min(1, (ax * bx + az * bz) / (la * lb)));
+    const angle = Math.acos(cosine) * 180 / Math.PI;
+    if (angle >= TURN_ANGLE_MIN_DEG) {
+      out.push({ x: points[i].x, z: points[i].z });
+    }
+  }
+  return out;
 }
 
 /**

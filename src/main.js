@@ -31,18 +31,40 @@ import * as voice from './speech/voice.js';
 import * as screens from './ui/screens.js';
 import * as a11y from './ui/a11y.js';
 import * as sonar from './ui/sonar.js';
+import * as minimap from './ui/minimap.js';
 // —— T7 任务与单局 ——
 import * as tasks from './game/tasks.js';
 import * as session from './game/session.js';
 // —— 随机车辆事件 ——
 import * as traffic from './world/traffic.js';
+// —— 阅览室里的翻书 / 写字声 ——
+import * as readingRoom from './world/readingRoom.js';
 // —— 隐藏剧情 ——
 import * as horror from './game/horror.js';
 // —— 盲文关卡 ——
 import * as braille from './game/braille.js';
+// —— 321 剧情字幕 ——
+import * as story from './ui/story.js';
 // —— 双模态环境声音显示 ——
 import * as sounds from './audio/soundEvents.js';
 import * as soundHud from './ui/soundHud.js';
+// —— 双模态声音辅助显示 v2（YAML 配置驱动；默认启用，?sound=legacy 切回旧版）——
+import { mountSoundDisplay } from './sound/mount-sound-display.js';
+
+/**
+ * 双模态辅助显示层选择（两套共用事件源，但只初始化其中一套，避免重复 HUD）：
+ *   - 默认 v2：本项目的 YAML 配置驱动实现（Alt+1/2/3/4，带单元测试）
+ *   - ?sound=legacy：队友的 src/ui/soundHud.js（V/B/N/M，原有实现）
+ *
+ * 两套互不干扰；legacy 的代码保留，随时可以切回去对比。
+ */
+const USE_SOUND_V2 = (() => {
+  try {
+    return new URLSearchParams(location.search).get('sound') !== 'legacy';
+  } catch (_) {
+    return true;
+  }
+})();
 
 /** 全局上下文，方便调试时在控制台查看 */
 export const ctx = {
@@ -58,9 +80,17 @@ function boot() {
   screens.init();
   a11y.init();
 
+  // 1.1) 321 剧情字幕：点击推进，剧情期间吃掉键盘。
+  //      放在 braille 之前初始化，保证它的捕获阶段监听先于其它模块。
+  story.init();
+
   // 1.5) 敲杖声波：敲一下才荡开一圈光，命中的东西浮出一小段轮廓。
   //      刻意做得很淡 —— 这是给旁观者看的回显，不是给玩家用的雷达。
   sonar.init();
+
+  // 1.6) 左上角小地图：只画朝向与最近 5 米走过的轨迹，免费不消耗注意力。
+  //      刻意不画障碍和告示牌 —— 那些信息仍然只能靠敲杖听到。
+  minimap.init();
 
   // 2) 单局与任务状态
   session.init();
@@ -69,25 +99,33 @@ function boot() {
   // 2.5) 随机车辆：右侧马路上偶尔会有车开过去
   traffic.init();
 
+  // 2.55) 阅览室环境声：隔一会儿从屋里某个位置传来翻书 / 写字声
+  readingRoom.init();
+
   // 2.6) 隐藏剧情：在路灯附近敲杖会听到西边草地里异常的声音
   horror.init();
 
   // 2.7) 盲文关卡（场景带 braille 字段时生效）
   braille.init();
 
-  // 2.8) 双模态环境声音显示（默认关闭，可独立开关；V/B/N/M 切换）
-  soundHud.init();
+  // 2.8) 双模态环境声音显示（默认 v2，?sound=legacy 用旧版；各自开关：
+  //      v2 Alt+1/2/3/4，legacy V/B/N/M）
+  //      仅 legacy 模式初始化 soundHud 与事件接线；v2 由 mountSoundDisplay()
+  //      里的适配器消费同一批声音事件。两套 HUD 不会同时出现。
+  if (!USE_SOUND_V2) {
+    soundHud.init();
 
-  // 声音事件源：脚步（engine 发） / 喇叭（traffic 发） / 盲杖（CANE_PROBE）
-  bus.on('sound:footstep', (p) => {
-    try { sounds.footstepEvent(player.getState(), p && p.surface); } catch (_) {}
-  });
-  bus.on('sound:horn', (p) => {
-    try { sounds.hornEvent(player.getState(), p || {}); } catch (_) {}
-  });
-  bus.on(EVENTS.CANE_PROBE, () => {
-    try { sounds.caneEvent(player.getState()); } catch (_) {}
-  });
+    // 声音事件源：脚步（engine 发） / 喇叭（traffic 发） / 盲杖（CANE_PROBE）
+    bus.on('sound:footstep', (p) => {
+      try { sounds.footstepEvent(player.getState(), p && p.surface); } catch (_) {}
+    });
+    bus.on('sound:horn', (p) => {
+      try { sounds.hornEvent(player.getState(), p || {}); } catch (_) {}
+    });
+    bus.on(EVENTS.CANE_PROBE, () => {
+      try { sounds.caneEvent(player.getState()); } catch (_) {}
+    });
+  }
 
   // 撞到人：把人推回人行道，再播一句提示。
   // 不做扣血/结束——这一杖只是难听，不是失败。
@@ -164,6 +202,23 @@ function boot() {
 
     startLoop();
   });
+
+  // 7) 双模态声音辅助显示 v2：默认启用；?sound=legacy 时走 legacy。
+  //    与听觉主流程解耦，读配置失败也只是没有辅助层，不影响游戏启动。
+  //    默认全部关闭，Alt+1/2/3/4 打开字幕/声纹/振动/提示音。
+  if (USE_SOUND_V2) {
+    mountSoundDisplay({
+      onEvent: (event) => emit(EVENTS.SOUND_EVENT, event)
+    }).then((handle) => {
+      ctx.soundDisplay = handle;
+      if (typeof window !== 'undefined') window.__soundDisplay = handle;
+      // 把 v2 的事件总线交给阅览室，翻书/写字也能进入默认声层的字幕与声纹
+      if (handle && handle.soundBus) readingRoom.setSoundBus(handle.soundBus);
+      console.info('[main] 声音辅助显示 v2 已就绪（默认关闭，Alt+1 字幕 / Alt+2 声纹）');
+    }).catch((err) => {
+      console.warn('[main] 声音辅助显示 v2 不可用（不影响游戏）：', err && err.message);
+    });
+  }
 }
 
 /**
@@ -337,11 +392,17 @@ function startLoop() {
       // 盲文关卡：靠近盲文牌/门禁的提示与交互
       braille.update(dt, p);
 
-      // 双模态声音显示：环境声源周期性采样（同学 / 车流 / 风 / 铃）
-      ambienceSampleTimer += dt;
-      if (ambienceSampleTimer >= 1.2) {
-        ambienceSampleTimer = 0;
-        sampleAmbientSounds(p);
+      // 阅览室环境声：翻书、写字
+      readingRoom.update(dt, p);
+
+      // legacy 双模态声音显示：环境声源周期性采样（同学 / 车流 / 风 / 铃）
+      // v2 的环境声由 sound-event-adapter 在 PLAYER_MOVED 上自己采样
+      if (!USE_SOUND_V2) {
+        ambienceSampleTimer += dt;
+        if (ambienceSampleTimer >= 1.2) {
+          ambienceSampleTimer = 0;
+          sampleAmbientSounds(p);
+        }
       }
 
       // 路面也每帧同步一次，而不是只依赖 surface:changed 事件。

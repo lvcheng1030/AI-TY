@@ -33,9 +33,16 @@ const FALLBACK = {
     cane: { priority: 82, ttlMs: 1200, waveformProfile: 'sharpPulse', frequencyBand: 'high', transientType: 'spike', duration: 120, intensity: 0.85, confidence: 0.95, isBlindPathFootstep: true },
     wind: { priority: 20, ttlMs: 2000, waveformProfile: 'ripple', frequencyBand: 'low', transientType: 'sustained', duration: 1600, intensity: 0.2, confidence: 0.7 },
     bell: { priority: 65, ttlMs: 1600, waveformProfile: 'ping', frequencyBand: 'high', transientType: 'short', duration: 400, intensity: 0.7, confidence: 0.9 },
-    door: { priority: 55, ttlMs: 1800, waveformProfile: 'pulse', frequencyBand: 'low-mid', transientType: 'short', duration: 500, intensity: 0.6, confidence: 0.85 }
+    door: { priority: 55, ttlMs: 1800, waveformProfile: 'pulse', frequencyBand: 'low-mid', transientType: 'short', duration: 500, intensity: 0.6, confidence: 0.85 },
+    page_turn: { priority: 36, ttlMs: 1400, waveformProfile: 'cloud', frequencyBand: 'high', transientType: 'short', duration: 550, intensity: 0.32, confidence: 0.75 },
+    writing: { priority: 34, ttlMs: 2200, waveformProfile: 'ripple', frequencyBand: 'high', transientType: 'sustained', duration: 1600, intensity: 0.3, confidence: 0.75 },
+    tactile_turn: { priority: 76, ttlMs: 1200, waveformProfile: 'sharpPulse', frequencyBand: 'high', transientType: 'short', duration: 180, intensity: 0.85, confidence: 0.95, isBlindPathFootstep: true }
   },
-  classifier: { suspicionConfidence: 0.6 },
+  classifier: {
+    suspicionConfidence: 0.6,
+    blindPath: { surfaces: ['tactile', 'tactile_turn'] },
+    plain: { surfaces: ['concrete', 'grass'] }
+  },
   subtitle: {
     enabledByDefault: false, maxRows: 8, defaultTtlMs: 2400, mergeWindowMs: 900, directionDeadzoneDeg: 20,
     arrows: { left: '<', right: '>', front: '^', back: 'v', center: '' },
@@ -45,14 +52,16 @@ const FALLBACK = {
       horn: ['汽车：鸣笛', '汽车：长按喇叭', '汽车：警示鸣笛'],
       footstep: ['人行道：脚步声', '人行道：多人脚步'],
       blindpath: ['盲道：脚步声', '盲道：导盲砖敲击', '【盲道】脚步声', '盲道：疑似脚步声'],
+      tactile_turn: ['盲道：提示砖', '盲道：拐角提示砖', '【盲道】提示砖'],
       cane: ['盲道：导盲砖敲击', '【盲道】盲杖敲击'],
-      wind: ['风：风声'], bell: ['自行车：铃'], door: ['门：锁芯转动', '门：打开']
+      wind: ['风：风声'], bell: ['自行车：铃'], door: ['门：锁芯转动', '门：打开'],
+      page_turn: ['阅览室：翻书声'], writing: ['阅览室：写字声']
     }
   },
   soundprint: {
     enabledByDefault: false, maxEvents: 8, clusterAngleDeg: 18, ringRadiusFrac: 0.33, arcSpanDeg: 26,
     nearDistance: 2.0, farDistance: 14.0,
-    colors: { crowd: '#59c9c0', traffic: '#c98b52', horn: '#ff4a4a', footstep: '#aebdd0', blindpath: '#ffd166', cane: '#ffe08a', wind: '#6f93c4', bell: '#b79cff', door: '#8fd6a4' },
+    colors: { crowd: '#59c9c0', traffic: '#c98b52', horn: '#ff4a4a', footstep: '#aebdd0', blindpath: '#ffd166', tactile_turn: '#f5a65b', cane: '#ffe08a', wind: '#6f93c4', bell: '#b79cff', door: '#8fd6a4', page_turn: '#d9c7a3', writing: '#cdb98a' },
     profiles: {
       spike: { bars: 14, width: 0.9, attack: 0.15 }, cloud: { bars: 24, width: 0.55, attack: 0.4 },
       pulse: { bars: 8, width: 0.8, attack: 0.2 }, sharpPulse: { bars: 10, width: 0.5, attack: 0.08 },
@@ -286,7 +295,7 @@ export function clear() {
 export function classifyFootstep(surfaceType, extras = {}) {
   const cfg = getConfig();
   const df = (cfg.classifier && cfg.classifier.suspicionConfidence) || 0.6;
-  const blindSurfaces = cfg.classifier?.blindPath?.surfaces || ['tactile'];
+  const blindSurfaces = cfg.classifier?.blindPath?.surfaces || ['tactile', 'tactile_turn'];
   const plainSurfaces = cfg.classifier?.plain?.surfaces || ['concrete', 'grass'];
 
   const isTactile = blindSurfaces.includes(surfaceType);
@@ -401,12 +410,15 @@ function frac(x) { return x - Math.floor(x); }
 export function footstepEvent(playerState, surfaceType) {
   const cls = classifyFootstep(surfaceType);
   const isBlind = cls.isBlindPathFootstep;
-  const cat = isBlind ? 'blindpath' : 'footstep';
+  // 提示砖单独一类：字幕里能看出「我踩到的是圆点提示砖了」
+  const cat = surfaceType === 'tactile_turn' && isBlind
+    ? 'tactile_turn'
+    : (isBlind ? 'blindpath' : 'footstep');
 
   return publish({
     category: cat,
-    subCategory: isBlind ? (cls.suspected ? 'suspected' : 'step') : 'step',
-    sourceName: isBlind ? '盲道' : '人行道',
+    subCategory: cat === 'tactile_turn' ? 'turn' : (isBlind ? (cls.suspected ? 'suspected' : 'step') : 'step'),
+    sourceName: cat === 'tactile_turn' ? '盲道提示砖' : (isBlind ? '盲道' : '人行道'),
     actionText: '脚步声',
     directionAngle: 0,
     distance: 0,
@@ -463,7 +475,12 @@ export function hornEvent(playerState, car) {
  * 环境声源采样：emitter = { id, pos:[x,z], audio, gain }
  */
 export function emitterEvent(playerState, emitter) {
-  const map = { crowd: 'crowd', traffic_low: 'traffic', wind: 'wind', bike_bell: 'bell' };
+  const map = {
+    crowd: 'crowd', traffic_low: 'traffic', wind: 'wind', bike_bell: 'bell',
+    // 阅览室的一次性环境声
+    page_turn_a: 'page_turn', page_turn_b: 'page_turn',
+    writing_a: 'writing', writing_b: 'writing'
+  };
   const cat = map[emitter.audio];
   if (!cat) return null;
 
@@ -471,18 +488,27 @@ export function emitterEvent(playerState, emitter) {
   const distance = Math.hypot(pos.x - playerState.x, pos.z - playerState.z);
   const angle = bearingDeg(playerState, pos);
 
+  const sourceNames = {
+    crowd: '同学', traffic_low: '汽车', wind: '风', bike_bell: '自行车',
+    page_turn_a: '阅览室', page_turn_b: '阅览室', writing_a: '阅览室', writing_b: '阅览室'
+  };
+  const actionTexts = {
+    crowd: '喧闹', traffic_low: '车流', wind: '风声', bike_bell: '铃声',
+    page_turn_a: '翻书声', page_turn_b: '翻书声', writing_a: '写字声', writing_b: '写字声'
+  };
+
   return publish({
     category: cat,
     subCategory: 'ambient',
-    sourceName: { crowd: '同学', traffic_low: '汽车', wind: '风', bike_bell: '自行车' }[emitter.audio],
-    actionText: { crowd: '喧闹', traffic_low: '车流', wind: '风声', bike_bell: '铃声' }[emitter.audio],
+    sourceName: sourceNames[emitter.audio],
+    actionText: actionTexts[emitter.audio],
     directionAngle: angle,
     distance,
     intensity: Math.min(1, 0.25 + (emitter.gain || 0.5) * 0.7),
     confidence: 0.8,
-    waveformProfile: cat === 'crowd' ? 'cloud' : cat === 'wind' ? 'ripple' : cat === 'bell' ? 'ping' : 'ripple',
-    frequencyBand: cat === 'crowd' ? 'low-mid' : cat === 'wind' ? 'low' : cat === 'bell' ? 'high' : 'low',
-    transientType: 'sustained',
+    waveformProfile: cat === 'crowd' ? 'cloud' : cat === 'wind' ? 'ripple' : cat === 'bell' ? 'ping' : cat === 'page_turn' ? 'cloud' : 'ripple',
+    frequencyBand: cat === 'crowd' ? 'low-mid' : cat === 'wind' ? 'low' : cat === 'bell' ? 'high' : (cat === 'page_turn' || cat === 'writing') ? 'high' : 'low',
+    transientType: cat === 'page_turn' ? 'short' : 'sustained',
     sourcePosition: pos
   });
 }
