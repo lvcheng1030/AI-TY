@@ -48,6 +48,10 @@ let typing = 0;
 let fullLine = '';
 let shown = 0;
 
+/* —— 开场剧情结束通知（给「字幕播完再播语音旁白」用）—— */
+let introFinishedFor = null;
+const introWaiters = new Map();
+
 /* ------------------------- 初始化 ------------------------- */
 
 export function init() {
@@ -191,13 +195,44 @@ function onSessionStart(p) {
   const sid = (p && p.sceneId) || '';
   if (!STORIES[sid]) return;
 
+  introFinishedFor = null;
+
   // 等一拍，让切屏、音频初始化先完成
   setTimeout(() => {
     loadStory(sid).then((d) => {
-      if (!d || !Array.isArray(d.intro) || !d.intro.length) return;
-      play(d.intro, d);
+      if (!d || !Array.isArray(d.intro) || !d.intro.length) { resolveIntroWaiters(sid); return; }
+      play(d.intro, d).then(() => {
+        introFinishedFor = sid;
+        resolveIntroWaiters(sid);
+      });
     });
   }, 0);
+}
+
+function resolveIntroWaiters(sceneId) {
+  const list = introWaiters.get(sceneId) || [];
+  introWaiters.delete(sceneId);
+  for (const fn of list) { try { fn(true); } catch (_) {} }
+}
+
+/** 这一关有没有开场剧情字幕 */
+export function hasStory(sceneId) {
+  return !!STORIES[sceneId];
+}
+
+/**
+ * 等这一关的开场剧情播完（玩家点完 / 跳过 / Esc 都算播完）。
+ * 没有开场剧情的关卡立刻 resolve(false)。
+ * 用于「字幕播完再播语音旁白」，避免两层开场叠在一起。
+ */
+export function whenIntroDone(sceneId) {
+  if (!STORIES[sceneId]) return Promise.resolve(false);
+  if (introFinishedFor === sceneId) return Promise.resolve(true);
+  return new Promise((resolve) => {
+    const list = introWaiters.get(sceneId) || [];
+    list.push(resolve);
+    introWaiters.set(sceneId, list);
+  });
 }
 
 /* ------------------------- 播放 ------------------------- */

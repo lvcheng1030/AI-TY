@@ -37,6 +37,7 @@ import * as player from '../world/player.js';
 import * as scene from '../world/scene.js';
 import * as session from '../game/session.js';
 import * as sonar from './sonar.js';
+import * as story from './story.js';
 
 /* ------------------------------------------------------------
  * 常量
@@ -287,6 +288,8 @@ function buildUi() {
 
     // 游戏中
     gameStatus: byId('t6-game-status'),
+    statusMain: byId('t6-status-main'),
+    attention: byId('t6-attention'),
     panelToggle: byId('t6-panel-toggle'),
     panelBody: byId('t6-panel-body'),
     panelCmds: byId('t6-cmds'),
@@ -511,7 +514,9 @@ function wireEvents() {
 
   bus.on(EVENTS.CANE_PROBE, (p) => {
     S.stats.caneProbes += 1;
-    if (S.screen === 'game') announceProbe(p);
+    // sonar 的 CANE_PROBE 监听注册在本模块之后：它要先扣掉这一次「显像」，
+    // 所以这里延后一拍再刷新数字，别读到扣之前的旧值（否则会闪回 6/6）。
+    if (S.screen === 'game') { announceProbe(p); setTimeout(writeAttention, 0); }
   });
 
   bus.on(EVENTS.SURFACE_CHANGED, (p) => {
@@ -778,7 +783,13 @@ async function speakIntro() {
     return;
   }
 
-  if (S.screen !== 'game') return;   // 加载期间玩家可能已经退出去了
+  // 有开场剧情字幕的关卡（第一关 story1）：先让玩家看完字幕（或跳过），再播语音旁白。
+  // 以前两者同时开始，字幕还没读完、旁白已经念到「按住 W …」，两层开场叠在一起。
+  if (cur && story.hasStory(cur.id)) {
+    try { await story.whenIntroDone(cur.id); } catch (_) {}
+  }
+
+  if (S.screen !== 'game') return;   // 加载/等字幕期间玩家可能已经退出去了
   for (const id of ids) {
     if (r.loaded.includes(id)) safeSpeak(id, { priority: voice.PRIORITY.NARRATION });
   }
@@ -796,17 +807,35 @@ function updateStatus() {
 }
 
 function writeStatus() {
-  const el = S.els.gameStatus;
-  if (!el) return;
-
   const elapsed = S.startedAt ? Math.max(0, (now() - S.startedAt) / 1000) : 0;
   const title = S.sceneTitle || '未载入场景';
-  let attText = '';
-  try {
-    const att = sonar.getAttention();
-    if (att && att.max) attText = ` · 显像 ${att.remaining}/${att.max}`;
-  } catch (_) {}
-  el.textContent = `${title} · 已用时 ${formatTime(elapsed)}${attText}`;
+
+  if (S.els.statusMain) {
+    S.els.statusMain.textContent = `${title} · 已用时 ${formatTime(elapsed)}`;
+  } else if (S.els.gameStatus) {
+    S.els.gameStatus.textContent = `${title} · 已用时 ${formatTime(elapsed)}`;
+  }
+  writeAttention();
+}
+
+/**
+ * 显像剩余次数：醒目的琥珀色点阵（●●●●●○ 5/6）。
+ * 之前把「显像 6/6」塞在 12px 灰字状态行尾巴里，用户根本看不见 —— 单独拎出来放大加色。
+ */
+function writeAttention() {
+  const el = S.els.attention;
+  if (!el) return;
+
+  let att = null;
+  try { att = sonar.getAttention(); } catch (_) {}
+  if (!att || !att.max) { el.textContent = ''; return; }
+
+  const left = Math.max(0, Math.min(att.max, att.remaining));
+  const dots = '●'.repeat(left) + '○'.repeat(att.max - left);
+  el.textContent = left > 0 ? `显像 ${dots} ${left}/${att.max}` : `显像 ${dots} 用尽`;
+  el.setAttribute('aria-label', left > 0 ? `显像剩余 ${left} 次，共 ${att.max} 次` : '显像已用尽');
+  el.classList.toggle('is-low', left > 0 && left <= 2);
+  el.classList.toggle('is-empty', left <= 0);
 }
 
 function formatTime(seconds) {
@@ -1372,7 +1401,10 @@ const TEMPLATE = `
 </section>
 
 <section class="t6-screen t6-game" data-screen="game" aria-label="游戏中" tabindex="-1" hidden>
-  <p class="t6-status" id="t6-game-status"></p>
+  <div class="t6-status" id="t6-game-status">
+    <span class="t6-status-main" id="t6-status-main"></span>
+    <span class="t6-att" id="t6-attention" aria-live="off"></span>
+  </div>
 
   <div class="t6-panel">
     <button type="button" id="t6-panel-toggle" aria-expanded="false" aria-controls="t6-panel-body">指令面板</button>
@@ -1459,9 +1491,16 @@ html[data-t6-screen="game"] body { overflow: hidden; }
 
 .t6-status {
   position: fixed; top: 10px; left: 14px; margin: 0;
+  display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
   font-size: 12px; line-height: 1.4; color: #8d8d96;
   font-variant-numeric: tabular-nums; pointer-events: none;
 }
+.t6-att {
+  color: #ffd166; font-size: 15px; font-weight: 600; letter-spacing: .05em;
+  text-shadow: 0 0 10px rgba(255, 209, 102, .28); white-space: nowrap;
+}
+.t6-att.is-low { color: #ff9d5c; }
+.t6-att.is-empty { color: #8a7a5a; text-shadow: none; }
 .t6-panel { position: fixed; right: 16px; bottom: 16px; text-align: right; }
 .t6-panel > button {
   font-size: 14px; padding: 8px 12px;
