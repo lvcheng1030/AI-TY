@@ -188,7 +188,8 @@ export function show(name) {
  * 公开出来是为了让测试页能不跑完整局就检查这一行。
  */
 export function setStatus(text) {
-  const el = S.els.gameStatus;
+  // 只改「场景 · 用时」那段，别把整行 textContent 覆盖掉（里面还有显像 HUD 的子元素）
+  const el = S.els.statusMain || S.els.gameStatus;
   if (!el) return;
   el.textContent = String(text || '');
   S.lastStatusAt = now();
