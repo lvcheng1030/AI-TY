@@ -1,30 +1,37 @@
 /**
- * 321 剧情——点击类交互叙事
+ * 跨关卡剧情——点击类交互叙事
  *
- * 在「盲文阅览室」这一关里，用字幕讲一个「321」的故事：
- *   · 开局（SESSION_START）先播开场字幕 intro
- *   · 门开之后（braille.js 上报任务完成前）播结局字幕 outro
+ * 每一关都可以有一份 content/story*.json：
+ *   · dorm_to_teach          → story1.json（夜路开场：去教学楼取借阅条）
+ *   · braille_reading_room   → story321.json（321：去阅览室查旧资料）
+ *
+ * 触发：
+ *   · 进入游戏（SESSION_START）时自动播该关的 intro
+ *   · 需要结局字幕的关卡由业务模块调用 playOutro(sceneId)
  *
  * 形式模仿点击类交互游戏：
  *   · 每句字幕逐字出现，点一下补全，再点一下换下一句
  *   · 任意处点击 / 空格 / 回车 / → 都能推进；Esc 或「跳过剧情」跳过
  *   · 播放期间拦下键盘，玩家不会在字幕播放时走开
  *
- * 剧情文本在 content/story321.json（换文案不必改代码）。
+ * 剧情文本在 content/ 下（换文案不必改代码）。
  */
 
 import { bus } from '../core/bus.js';
 import { EVENTS } from '../core/contracts.js';
 import * as a11y from './a11y.js';
 
-const STORY_URL = './content/story321.json';
-const SCENE_ID = 'braille_reading_room';
+const STORIES = {
+  dorm_to_teach: './content/story1.json',
+  braille_reading_room: './content/story321.json'
+};
 
 /* ------------------------- 状态 ------------------------- */
 
 let inited = false;
-let data = null;
-let loading = null;
+const dataByScene = new Map();
+const loadingByScene = new Map();
+let currentData = null;
 
 let root = null;
 let titleEl = null;
@@ -55,7 +62,7 @@ export function init() {
   window.addEventListener('keyup', onKeyUp, true);
 
   // 剧情数据提前取，免得开局时字幕还要等网络
-  load();
+  for (const sid of Object.keys(STORIES)) loadStory(sid);
 
   bus.on(EVENTS.SESSION_START, onSessionStart);
 }
@@ -159,18 +166,22 @@ function ensureDom() {
 
 /* ------------------------- 数据 ------------------------- */
 
-function load() {
-  if (data) return Promise.resolve(data);
-  if (loading) return loading;
+function loadStory(sceneId) {
+  if (dataByScene.has(sceneId)) return Promise.resolve(dataByScene.get(sceneId));
+  if (loadingByScene.has(sceneId)) return loadingByScene.get(sceneId);
 
-  loading = fetch(STORY_URL, { cache: 'no-cache' })
+  const url = STORIES[sceneId];
+  if (!url) return Promise.resolve(null);
+
+  const loading = fetch(url, { cache: 'no-cache' })
     .then((r) => (r.ok ? r.json() : null))
-    .then((j) => { data = j; return j; })
+    .then((j) => { dataByScene.set(sceneId, j); return j; })
     .catch((err) => {
       console.warn('[story] 剧情载入失败：', err.message);
       return null;
     });
 
+  loadingByScene.set(sceneId, loading);
   return loading;
 }
 
@@ -178,20 +189,20 @@ function load() {
 
 function onSessionStart(p) {
   const sid = (p && p.sceneId) || '';
-  if (sid !== SCENE_ID) return;
+  if (!STORIES[sid]) return;
 
   // 等一拍，让切屏、音频初始化先完成
   setTimeout(() => {
-    load().then((d) => {
+    loadStory(sid).then((d) => {
       if (!d || !Array.isArray(d.intro) || !d.intro.length) return;
-      play(d.intro);
+      play(d.intro, d);
     });
   }, 0);
 }
 
 /* ------------------------- 播放 ------------------------- */
 
-function play(lines) {
+function play(lines, storyData = null) {
   if (!Array.isArray(lines) || !lines.length) return Promise.resolve(false);
   if (active) return Promise.resolve(false);
 
@@ -200,8 +211,9 @@ function play(lines) {
     queue = lines.map((l) => String(l || ''));
     idx = 0;
     resolveDone = resolve;
+    currentData = storyData;
 
-    if (titleEl) titleEl.textContent = (data && data.title) || '';
+    if (titleEl) titleEl.textContent = (currentData && currentData.title) || '';
     root.classList.add('on');
     renderLine();
   });
@@ -311,10 +323,10 @@ function onKeyUp(e) {
  * @returns {Promise<boolean>}
  */
 export function playOutro(sceneId) {
-  return load().then((d) => {
+  return loadStory(sceneId).then((d) => {
     if (!d || d.sceneId !== sceneId) return false;
     if (!Array.isArray(d.outro) || !d.outro.length) return false;
-    return play(d.outro);
+    return play(d.outro, d);
   });
 }
 
@@ -323,5 +335,5 @@ export function isActive() {
 }
 
 export function debugState() {
-  return { active, idx, total: queue.length, typing: !!typing };
+  return { active, idx, total: queue.length, typing: !!typing, sceneId: currentData ? currentData.sceneId : null };
 }
