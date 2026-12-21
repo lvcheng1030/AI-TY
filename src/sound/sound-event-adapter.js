@@ -18,7 +18,8 @@
 
 import { bus as gameBus } from '../core/bus.js';
 import { EVENTS } from '../core/contracts.js';
-import { bearingTo, dist } from '../core/vec.js';
+import { bearingTo, dist, distToSegment, vecToHeading, angleDiff } from '../core/vec.js';
+import { directionFromAngle } from '../core/sound-event-schema.js';
 import * as defaultPlayer from '../world/player.js';
 import * as defaultScene from '../world/scene.js';
 import { BlindPathClassifier } from '../core/blind-path-classifier.js';
@@ -110,6 +111,62 @@ export function createSoundEventAdapter(options = {}) {
     try { return sceneModule.getCurrent(); } catch (_) { return null; }
   }
 
+  /** 盲道声纹方向：最近一段盲道的走向相对玩家朝向（折回 ±90°） */
+  function blindPathAngle(p) {
+    if (!p) return 0;
+    const cur = safeScene();
+    if (!cur || !Array.isArray(cur.tactilePaths) || cur.tactilePaths.length === 0) return 0;
+
+    let best = null;
+    for (const path of cur.tactilePaths) {
+      const pts = path.points || [];
+      for (let i = 0; i < pts.length - 1; i++) {
+        const d = distToSegment(p, pts[i], pts[i + 1]).distance;
+        if (!best || d < best.distance) best = { distance: d, a: pts[i], b: pts[i + 1] };
+      }
+    }
+    if (!best) return 0;
+
+    const dx = best.b.x - best.a.x;
+    const dz = best.b.z - best.a.z;
+    if (Math.hypot(dx, dz) < 1e-6) return 0;
+
+    let rel = angleDiff(vecToHeading({ x: dx, z: dz }), Number(p.heading) || 0);
+    if (rel > 90) rel -= 180;
+    else if (rel < -90) rel += 180;
+    return Math.round(rel * 100) / 100;
+  }
+
+  /**
+   * 每帧刷新活跃的盲道脚步方向（v2 声层）。
+   * 拐杖事件（subCategory: 'cane'）保留探测方位，不覆盖。
+   */
+  function refreshActiveBlindDirections(p) {
+    if (!p || !soundBus || typeof soundBus.getActive !== 'function') return 0;
+    const list = soundBus.getActive();
+    if (!list || list.length === 0) return 0;
+
+    let hasBlind = false;
+    for (const ev of list) {
+      if (ev.isBlindPathFootstep && ev.subCategory !== 'cane') { hasBlind = true; break; }
+    }
+    if (!hasBlind) return 0;
+
+    const angle = blindPathAngle(p);
+    const dirCfg = soundMap.direction || {};
+    let changed = 0;
+    for (const ev of list) {
+      if (!ev.isBlindPathFootstep || ev.subCategory === 'cane') continue;
+      if (ev.directionAngle === angle) continue;
+      const dir = directionFromAngle(angle, dirCfg);
+      ev.directionAngle = angle;
+      ev.directionLabel = dir.label;
+      ev.directionArrow = dir.arrow;
+      changed++;
+    }
+    return changed;
+  }
+
   function clampNumber(value, min, max) {
     const n = Number(value);
     return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : min;
@@ -129,7 +186,7 @@ export function createSoundEventAdapter(options = {}) {
       sourceName: isTurn ? '盲道提示砖' : (blind ? '盲道' : '人行道'),
       actionText: isTurn ? '提示砖' : (suspected ? '疑似脚步声' : '脚步声'),
       subtitleTag: blind ? '盲道' : '',
-      directionAngle: 0,
+      directionAngle: blind ? blindPathAngle(p) : 0,
       distance: 0.5,
       intensity: blind ? 0.85 : 0.4,
       confidence: cls.confidence,
@@ -165,6 +222,9 @@ export function createSoundEventAdapter(options = {}) {
     }
 
     tickEmitters(p, nowMs);
+
+    // 盲道声纹方向每帧对齐盲道走向（原地转身时下一帧跟上）
+    refreshActiveBlindDirections(p);
   }
 
   /** engine.js 每次真正播放一步时发出 → 直接映射成盲道/普通脚步事件 */
@@ -315,6 +375,10 @@ export function createSoundEventAdapter(options = {}) {
 
   return {
     get active() { return active; },
+    /** 供外部（测试/装配层）手动刷新盲道声纹方向 */
+    refreshBlindDirections(p) {
+      return refreshActiveBlindDirections(p || safePlayer());
+    },
     dispose() {
       for (const off of offs) {
         try { off(); } catch (_) { /* ignore */ }

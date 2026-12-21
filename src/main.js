@@ -43,8 +43,6 @@ import * as readingRoom from './world/readingRoom.js';
 import * as horror from './game/horror.js';
 // —— 盲文关卡 ——
 import * as braille from './game/braille.js';
-// —— 语音指令回应层（5 条原先是哑的指令）——
-import * as responder from './game/responder.js';
 // —— 321 剧情字幕 ——
 import * as story from './ui/story.js';
 // —— 双模态环境声音显示 ——
@@ -109,9 +107,6 @@ function boot() {
 
   // 2.7) 盲文关卡（场景带 braille 字段时生效）
   braille.init();
-
-  // 2.75) 语音指令回应层：接上「我在哪 / 走快点 / 走慢点 / 看看前面 / 再说一遍」
-  responder.init();
 
   // 2.8) 双模态环境声音显示（默认 v2，?sound=legacy 用旧版；各自开关：
   //      v2 Alt+1/2/3/4，legacy V/B/N/M）
@@ -386,6 +381,9 @@ function startLoop() {
 
       const p = player.getState();
       audio.setListener({ x: p.x, z: p.z, heading: p.heading });
+
+      // 盲道声纹的方向每帧对齐盲道走向：玩家转身时不必等下一步脚步声。
+      sounds.refreshBlindDirections(p);
 
       // 随机车辆：推进位置、更新定位声源、必要时按喇叭/判定撞人
       // 隐藏关卡进行中不再刷车
