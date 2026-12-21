@@ -1351,8 +1351,7 @@ const TEMPLATE = `
 <section class="t6-screen" data-screen="calibrate" aria-labelledby="t6-title-cal" hidden>
   <h1 id="t6-title-cal" tabindex="-1">方位校准</h1>
   <p>接下来左、前、右各响一次。每次听清之后再点下一步；听不清就再来一次。</p>
-  <p class="t6-note">这一步不能省：空间音频的个体差异很大（每只耳朵的形状都不一样），
-    通用 HRTF 覆盖不了所有人，只能让玩家自己听一遍。</p>
+  <p class="t6-note">每只耳朵的形状都不一样，通用的空间音频对不上你 —— 这一步得你自己听一遍。</p>
 
   <p class="t6-progress" id="t6-cal-progress">第 1 / 3 步</p>
   <p class="t6-countdown" id="t6-cal-time"></p>
