@@ -41,6 +41,8 @@ import * as traffic from './world/traffic.js';
 import * as horror from './game/horror.js';
 // —— 盲文关卡 ——
 import * as braille from './game/braille.js';
+// —— 321 剧情字幕 ——
+import * as story from './ui/story.js';
 // —— 双模态环境声音显示 ——
 import * as sounds from './audio/soundEvents.js';
 import * as soundHud from './ui/soundHud.js';
@@ -58,6 +60,10 @@ function boot() {
   // 1) 界面与无障碍先行：后面所有模块都可能要播报或切换屏幕
   screens.init();
   a11y.init();
+
+  // 1.1) 321 剧情字幕：点击推进，剧情期间吃掉键盘。
+  //      放在 braille 之前初始化，保证它的捕获阶段监听先于其它模块。
+  story.init();
 
   // 1.5) 敲杖声波：敲一下才荡开一圈光，命中的东西浮出一小段轮廓。
   //      刻意做得很淡 —— 这是给旁观者看的回显，不是给玩家用的雷达。

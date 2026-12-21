@@ -760,6 +760,12 @@ function enterGame() {
  */
 async function speakIntro() {
   if (!S.audioReady) return;
+
+  // 盲文阅览室（321）有自己的剧情字幕开场，不播宿舍那段旁白 ——
+  // 否则会在阅览室里听到「你正站在宿舍门口」。
+  const cur = scene.getCurrent();
+  if (cur && cur.id === 'braille_reading_room') return;
+
   const ids = ['L_INTRO_01', 'L_INTRO_02', 'L_INTRO_03'];
 
   let r;
