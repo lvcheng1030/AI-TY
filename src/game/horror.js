@@ -122,6 +122,7 @@ export function update(dt, p) {
   if (!p) return;
 
   if (phase === STATE.IDLE) {
+    if (!inTriggerScene()) return;
     if (inPortal(p)) {
       if (horrorScene) enter(p);
       else preloadHorrorScene();   // 地图还没到，下一帧再进
@@ -180,9 +181,23 @@ function inPortal(p) {
          p.z <= PORTAL.zMax && p.z >= PORTAL.zMin;
 }
 
+/**
+ * 隐藏关是否允许在本场景里触发。
+ *
+ * 只允许在场景 1（宿舍→教学楼）：那片「西侧草地」只存在于它的地图上。
+ * 盲文阅览室（321 关）的走廊和西侧地面恰好落在同一组坐标上，
+ * 如果不限定场景，在阅览室里敲杖会听到「西侧草地」的异常回声，
+ * 往西走还会直接被拉进恐怖关 —— 那是误触，不是设计。
+ */
+function inTriggerScene() {
+  const cur = scene.getCurrent();
+  return !!cur && cur.id === 'dorm_to_teach';
+}
+
 /** 在异常区敲杖：西边传来不一样的声音 */
 function onProbe() {
   if (phase !== STATE.IDLE) return;
+  if (!inTriggerScene()) return;
 
   const p = player.getState();
   const d = Math.hypot(p.x - HINT.x, p.z - HINT.z);
