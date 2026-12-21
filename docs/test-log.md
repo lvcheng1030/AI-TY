@@ -8,6 +8,42 @@
 
 ---
 
+## T-017 · 盲文牌按 E“没反应”：面板被内联样式永久隐藏
+
+| 项 | 值 |
+| --- | --- |
+| 日期 | 2026-12-21 |
+| 来源 | 用户反馈：按 E 交互阅读盲文牌没有反应 |
+| 验证 | 面板可见性 8/8；321 全流程 15/15 |
+
+### 一、定位
+
+`src/game/braille.js` 的 `resetState()` 在 `SESSION_START` 时写了
+`panelEl.style.display = 'none'`。`openPlate()` / `openKeypad()` 只做
+`panelEl.classList.add('on')`，而 CSS `#t6-braille-panel.on { display:block }`
+优先级低于内联样式。结果：面板的 class 对了、文字也写进去了，
+计算后的 `display` 仍是 `none` —— 按 E 看起来完全没反应（门禁面板同样中招）。
+
+之前的验证只断言“面板对象有 on 类”，没有检查它是否真的可见，所以没有发现。
+
+### 二、修复
+
+- `resetState()` 改为只 `classList.remove('on')`，删掉内联 `style.display = 'none'`。
+- 显隐统一由 `#t6-braille-panel.on` 决定；`closePanel()` 仍然移除 `on`。
+
+### 三、验证
+
+| 检查 | 实测 |
+| --- | --- |
+| 盲文牌按 E | `display:block`，540×350，标题「盲文牌 · 你摸到的点字」 |
+| 再按 E | `display:none`，0×0 |
+| 门禁按 E | 面板可见（540×501），数字键盘 `display:grid` |
+| 数字键输入 | 回显 321 |
+| 321 全流程（含门禁 / 结局字幕 / 结算） | 15/15 |
+| 运行期异常 | 0 |
+
+---
+
 ## T-016 · 合入 v2 双模态声层（并补齐提示砖 / 阅览室事件）
 
 | 项 | 值 |

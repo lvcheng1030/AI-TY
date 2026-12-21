@@ -64,8 +64,11 @@ function resetState() {
   panelMode = null;
   entry = '';
   near = null;
-  if (panelEl) panelEl.style.display = 'none';
-  if (hintEl) hintEl.textContent = '';
+  // 只通过 .on 类控制显隐：这里曾经写过内联 style.display = 'none'，
+  // 内联样式优先级比 #t6-braille-panel.on { display:block } 高，
+  // 导致按 E 后面板“打开”了却永远看不见。
+  if (panelEl) panelEl.classList.remove('on');
+  if (hintEl) { hintEl.textContent = ''; hintEl.classList.remove('on'); }
 }
 
 function ensureStyle() {
