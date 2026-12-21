@@ -239,6 +239,14 @@ spike/                  技术验证页（一次性工具，双击即可运行�
 .github/workflows/      CI（Node 内置测试 + 覆盖率）
 ```
 
+## 性能与稳定性
+
+- **基线实测**（无头 Edge 1280×720）：稳定 60 fps（p95 帧间隔 16.8 ms）；heap 2–3 MB；GC 后 DOM 节点回落（无泄漏）。
+- **`?perf=1`**：左下角小浮层显示 FPS / 慢帧 / 最差帧 / longtask / heap；控制台 `window.__perf.summary()` 随时取快照。
+- **弱机自动降级**：连续低帧率（<45 fps，采样 ≥90 帧）→ `html[data-perf-low="1"]`，自动关掉动画与阴影。
+- **WebGL 上下文丢失恢复**：`webglcontextlost` → `preventDefault` 等恢复；`webglcontextrestored` → 清缓存、重建着色器与缓冲。
+- **小地图 20 fps 节流**：124px 的轨迹画布不再每帧重画。
+
 ## 文档
 
 | 文档 | 内容 |
