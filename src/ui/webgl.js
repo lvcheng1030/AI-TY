@@ -345,6 +345,33 @@ export function init() {
     return false;
   }
 
+  // —— WebGL 上下文丢失 / 恢复（v10 #6「防失稳」）——
+  // 上下文丢失后 preventDefault 一下，浏览器才可能把上下文还回来；
+  // 恢复后旧的 shader/buffer 都失效，清缓存并重建（见 setupGL）。
+  canvas.addEventListener('webglcontextlost', (e) => {
+    e.preventDefault();
+    ok = false;
+    console.warn('[webgl] WebGL 上下文丢失，等待恢复…');
+  }, false);
+
+  canvas.addEventListener('webglcontextrestored', () => {
+    console.info('[webgl] WebGL 上下文已恢复，重建着色器与缓冲');
+    vboCache.clear();
+    modelCache.clear();
+    tactileMesh = null;
+    tactileSceneId = null;
+    try {
+      if (setupGL()) console.info('[webgl] 显像已恢复');
+    } catch (err) {
+      console.warn('[webgl] 恢复失败：', err && err.message);
+    }
+  }, false);
+
+  return setupGL();
+}
+
+/** 编译着色器 / 建 program / 取 uniform 位置 / 设 GL 状态（init 与 contextrestored 共用）。 */
+function setupGL() {
   const vs = compile(gl.VERTEX_SHADER, VS);
   const fs = compile(gl.FRAGMENT_SHADER, FS);
   if (!vs || !fs) return false;

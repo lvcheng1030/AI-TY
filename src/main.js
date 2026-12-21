@@ -13,6 +13,7 @@
 
 import { bus, emit } from './core/bus.js';
 import { createLoop } from './core/loop.js';
+import * as perf from './core/perf.js';
 import { EVENTS, INTENTS, SURFACES, CONFIDENCE } from './core/contracts.js';
 
 // —— T1 空间音频 ——
@@ -83,6 +84,12 @@ export const ctx = {
 
 function boot() {
   console.info('[main] 启动装配…');
+
+  // 0) 性能采样（FPS/慢帧/longtask/heap）+ 弱机自动降级；?perf=1 显示左下角小浮层。
+  try {
+    const perfOverlay = typeof location !== 'undefined' && /[?&]perf=1\b/.test(location.search);
+    perf.init({ overlay: !!perfOverlay });
+  } catch (_) {}
 
   // 1) 界面与无障碍先行：后面所有模块都可能要播报或切换屏幕
   screens.init();

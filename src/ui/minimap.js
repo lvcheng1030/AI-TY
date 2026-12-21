@@ -41,6 +41,7 @@ let active = false;          // 只在单局进行中工作
 let trail = [];              // [{x, z}]，从旧到新
 let last = null;             // {x, z, heading} 最新一帧
 let fadeTimer = 0;
+let lastDrawAt = 0;
 
 /* ------------------------- 初始化 ------------------------- */
 
@@ -147,7 +148,12 @@ function onMove(p) {
       fadeTimer = 0;
       if (canvas) canvas.style.opacity = '0';
     }, FADE_AFTER_MS);
-    draw();
+    // 节流：这块 124px 的小画布 20fps 就够顺了 —— 没必要每帧重画几十段轨迹
+    const tNow = (typeof performance !== 'undefined' ? performance.now() : Date.now());
+    if (tNow - lastDrawAt >= 45) {
+      lastDrawAt = tNow;
+      draw();
+    }
   }
 }
 
