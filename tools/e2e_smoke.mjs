@@ -100,6 +100,21 @@ for (let i = 0; i < 3; i++) {
 }
 await click('#t6-cal-finish');
 await wait(1500);
+
+/* 场景 1 的开场剧情字幕：等它出现后按 Esc 跳过（不跳过会拦住后面所有按键） */
+let storyOn = false;
+for (let i = 0; i < 12; i++) {
+  storyOn = await evalJs("document.getElementById('t6-story')?.classList.contains('on') || false");
+  if (storyOn) break;
+  await wait(150);
+}
+state.storyOn = storyOn;
+if (storyOn) {
+  await send('Input.dispatchKeyEvent', { type: 'keyDown', code: 'Escape', key: 'Escape', windowsVirtualKeyCode: 27, nativeVirtualKeyCode: 27 });
+  await send('Input.dispatchKeyEvent', { type: 'keyUp', code: 'Escape', key: 'Escape', windowsVirtualKeyCode: 27, nativeVirtualKeyCode: 27 });
+  await wait(300);
+}
+
 state.screenInGame = await evalJs("document.querySelector('.t6-screen:not([hidden])')?.id || null");
 state.sessionRunning = await evalJs("import('/src/game/session.js').then(m => m.isRunning())", true);
 state.playerBefore = await evalJs("import('/src/world/player.js').then(m => { const s = m.getState(); return {x: +s.x.toFixed(2), z: +s.z.toFixed(2)}; })", true);

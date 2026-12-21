@@ -767,6 +767,9 @@ function ensureLayer() {
       '<p style="margin:0 0 30px;color:#7d6868;font-size:14px;">' +
         '警笛、议论、脚步声 —— 都留在了身后。<br>可你知道，它们不会真的消失。' +
       '</p>' +
+      '<p style="margin:0 0 30px;color:#8f7a7a;font-size:14px;">' +
+        '阅览室里，那份没写完的旧资料，最后一页还空着。<br>现在你知道，该往里面写什么了。' +
+      '</p>' +
       '<button id="horror-restart" type="button" ' +
         'style="pointer-events:auto;padding:10px 28px;border:1px solid #6b3232;background:#1a0c0c;' +
         'color:#d9b3b3;font-size:15px;letter-spacing:.2em;cursor:pointer;">重新开始</button>' +
