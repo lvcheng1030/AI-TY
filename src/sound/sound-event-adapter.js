@@ -14,11 +14,19 @@
  * 因此上线的音频和辅助显示严格同步；不用等自己的节拍器去猜。
  *
  * 它只读状态、只发布事件；不会影响原有音频。默认只在单局进行中产生事件。
+ *
+ * 方向约定（与 core/sound-event-schema.js 一致）：
+ *   directionAngle 0 = 正前，+90 = 右，-90 = 左，±180 = 后。
+ *   盲道脚步（含疑似）与提示砖的声纹方向沿脚下盲道的切线；
+ *   普通脚步仍是正前 0。找不到盲道/不在盲道上时也回退 0。
  */
 
 import { bus as gameBus } from '../core/bus.js';
 import { EVENTS } from '../core/contracts.js';
-import { bearingTo, dist } from '../core/vec.js';
+import {
+  angleDiff, bearingTo, dist, distToSegment, headingToVec, vecToHeading
+} from '../core/vec.js';
+import { normalizeAngle } from '../core/sound-event-schema.js';
 import * as defaultPlayer from '../world/player.js';
 import * as defaultScene from '../world/scene.js';
 import { BlindPathClassifier } from '../core/blind-path-classifier.js';
@@ -58,6 +66,127 @@ const EMITTER_INTERVALS = {
   vehicle_traffic: [5200, 9200],
   wind: [3600, 7200]
 };
+
+/** 脚步事件的距离（米）；盲道声纹的 sourcePosition 也按这个距离放在盲道前方 */
+const FOOTSTEP_DISTANCE = 0.5;
+const TACTILE_DEFAULT_WIDTH = 1.2;
+const EPS = 1e-6;
+
+function finiteOrNull(value) {
+  if (value === null || value === undefined || value === '') return null;
+  const n = Number(value);
+  return Number.isFinite(n) ? n : null;
+}
+
+/** scene.js 的点的内部结构是 {x,z}；这里也接受 JSON 里的 [x,z]，防止注入数据格式不同时误判无盲道 */
+function pathPoint(point) {
+  if (Array.isArray(point)) {
+    return { x: finiteOrNull(point[0]), z: finiteOrNull(point[1]) };
+  }
+  if (!point || typeof point !== 'object') return null;
+  return { x: finiteOrNull(point.x), z: finiteOrNull(point.z) };
+}
+
+/**
+ * 玩家脚下盲道切线 → 相对玩家朝向的方位角。
+ *
+ * 做法：
+ *   1. 读出 scene.tactilePaths 的折线；玩家到某线段中心线的距离必须在该盲道
+ *      半宽内才算法「在盲道上」。
+ *   2. 盲道带内（含拐角处重叠的两条臂）的线段都作为候选，取与玩家朝向点积最大
+ *      的切线（即朝前/朝后有歧义时选夹角较小的那端）；点积恰为 0 时保留折线原方向。
+ *   3. 切线方向角 - 玩家 heading，归一到 [-180, 180)。
+ *
+ * 不在盲道上 / 无 tactilePaths / 无场景 / 数据异常 → null（调用方回退 0，不抛异常）。
+ *
+ * @param {{x:number,z:number,heading?:number}} player
+ * @param {Object|null} scene scene.js getCurrent() 返回的场景
+ * @returns {{angle:number, tangent:{x:number,z:number}}|null}
+ */
+export function tactileDirectionInfo(player, scene) {
+  try {
+    if (!player || typeof player !== 'object' || !scene || typeof scene !== 'object') return null;
+    const px = finiteOrNull(player.x);
+    const pz = finiteOrNull(player.z);
+    if (px === null || pz === null) return null;
+    const headingValue = finiteOrNull(player.heading);
+    const playerHeading = headingValue === null ? 0 : headingValue;
+
+    const paths = Array.isArray(scene.tactilePaths) ? scene.tactilePaths : null;
+    if (!paths || paths.length === 0) return null;
+
+    const pos = { x: px, z: pz };
+    const segments = [];
+    for (const path of paths) {
+      if (!path || !Array.isArray(path.points) || path.points.length < 2) continue;
+      const rawWidth = finiteOrNull(path.width);
+      const width = rawWidth !== null && rawWidth > 0 ? rawWidth : TACTILE_DEFAULT_WIDTH;
+      const halfWidth = width / 2;
+      for (let i = 0; i < path.points.length - 1; i++) {
+        const a = pathPoint(path.points[i]);
+        const b = pathPoint(path.points[i + 1]);
+        if (!a || !b || a.x === null || a.z === null || b.x === null || b.z === null) continue;
+        const dx = b.x - a.x;
+        const dz = b.z - a.z;
+        const length = Math.hypot(dx, dz);
+        if (!(length > EPS)) continue;
+        segments.push({
+          distance: distToSegment(pos, a, b).distance,
+          halfWidth,
+          tangent: { x: dx / length, z: dz / length }
+        });
+      }
+    }
+    if (segments.length === 0) return null;
+
+    // 必须在盲道带内：到中心线的距离不超过该盲道的半宽。
+    // 拐角处两条臂的带子重叠，会同时成为候选，因此转向时能自然切到出弯的那条臂。
+    const onPath = segments.filter((s) => s.distance <= s.halfWidth + EPS);
+    if (onPath.length === 0) return null;
+
+    const forward = headingToVec(playerHeading);
+
+    let bestAlign = -Infinity;
+    let bestTangent = null;
+    for (const s of onPath) {
+      let align = s.tangent.x * forward.x + s.tangent.z * forward.z;
+      let tx = s.tangent.x;
+      let tz = s.tangent.z;
+      // 前/后两种走向里取与玩家朝向夹角更小的一端（点积 > 0）；
+      // 恰好垂直（点积 0）时保留折线原始走向，保证结果确定。
+      if (align < 0) {
+        align = -align;
+        tx = -tx;
+        tz = -tz;
+      }
+      if (align > bestAlign) {
+        bestAlign = align;
+        bestTangent = { x: tx, z: tz };
+      }
+    }
+    if (!bestTangent) return null;
+
+    const targetHeading = vecToHeading(bestTangent);
+    return {
+      angle: normalizeAngle(angleDiff(targetHeading, playerHeading)),
+      tangent: bestTangent
+    };
+  } catch (_) {
+    return null;
+  }
+}
+
+/**
+ * 盲道声纹方向（相对玩家朝向的方位角）。
+ * 0 = 正前，+90 = 右，-90 = 左，±180 = 后；不在盲道上 / 无数据时回退 0。
+ * @param {{x:number,z:number,heading?:number}} player
+ * @param {Object|null} scene
+ * @returns {number}
+ */
+export function tactileDirectionAngle(player, scene) {
+  const info = tactileDirectionInfo(player, scene);
+  return info ? info.angle : 0;
+}
 
 /**
  * @param {Object} options
@@ -123,14 +252,26 @@ export function createSoundEventAdapter(options = {}) {
     const blind = cls.isBlindPathFootstep;
     const suspected = cls.blindPathStatus === 'suspected';
     const isTurn = surface === 'tactile_turn';
+    // 盲道脚步（tactile / tactile_turn / 疑似）沿脚下盲道切线；普通脚步仍为正前 0。
+    // 不在盲道上 / 无 tactilePaths / 数据异常时 info 为 null → 回退正前 0，不抛异常。
+    const tactileInfo = (blind || isTurn) ? tactileDirectionInfo(p, safeScene()) : null;
+    const directionAngle = tactileInfo ? tactileInfo.angle : 0;
+    // 可选：把声源位置放到盲道前方一点（距离与 distance 一致），方向与切线一致；
+    // 普通脚步 / 回退时保持玩家脚下位置。
+    const sourcePosition = tactileInfo
+      ? {
+          x: Number(p.x) + tactileInfo.tangent.x * FOOTSTEP_DISTANCE,
+          z: Number(p.z) + tactileInfo.tangent.z * FOOTSTEP_DISTANCE
+        }
+      : { x: p.x, z: p.z };
     emit({
       category: blind ? 'footstep_blind' : 'footstep_normal',
       subCategory: isTurn ? 'turn' : (blind ? (suspected ? 'suspected' : 'footstep') : 'single'),
       sourceName: isTurn ? '盲道提示砖' : (blind ? '盲道' : '人行道'),
       actionText: isTurn ? '提示砖' : (suspected ? '疑似脚步声' : '脚步声'),
       subtitleTag: blind ? '盲道' : '',
-      directionAngle: 0,
-      distance: 0.5,
+      directionAngle,
+      distance: FOOTSTEP_DISTANCE,
       intensity: blind ? 0.85 : 0.4,
       confidence: cls.confidence,
       surfaceType: surface,
@@ -138,7 +279,7 @@ export function createSoundEventAdapter(options = {}) {
       blindPathStatus: cls.blindPathStatus,
       frequencyBand: base.frequencyBand,
       transientType: base.transientType,
-      sourcePosition: { x: p.x, z: p.z }
+      sourcePosition
     }, nowMs);
   }
 
