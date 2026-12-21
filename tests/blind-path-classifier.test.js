@@ -13,6 +13,13 @@ test('路面是导盲砖 → 直接确认盲道，不依赖音频猜', () => {
   assert.ok(r.confidence >= 0.9);
 });
 
+test('圆点提示砖（tactile_turn）也确认盲道，不误判成普通路面', () => {
+  const r = classifier.classify({ surfaceType: 'tactile_turn' });
+  assert.equal(r.isBlindPathFootstep, true);
+  assert.equal(r.blindPathStatus, 'confirmed');
+  assert.ok(r.confidence >= 0.9);
+});
+
 test('水泥/草地普通路面 → 普通脚步，不误报', () => {
   for (const surfaceType of ['concrete', 'grass']) {
     const r = classifier.classify({ surfaceType });

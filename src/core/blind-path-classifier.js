@@ -53,12 +53,13 @@ export class BlindPathClassifier {
     const reasons = [`surface:${surface}`];
 
     // 1) 路面已知：直接按路面判定，不靠音频猜
-    if (surface === 'tactile') {
+    //   tactile_turn = 盲道拐角的圆点提示砖，同样确定是盲道，只是纹理不同
+    if (surface === 'tactile' || surface === 'tactile_turn') {
       return {
         isBlindPathFootstep: true,
         blindPathStatus: 'confirmed',
         confidence: isCaneTap ? this.tactileCaneConfidence : this.tactileConfidence,
-        reasons: [isCaneTap ? 'surface:tactile+cane' : 'surface:tactile']
+        reasons: [isCaneTap ? `surface:${surface}+cane` : `surface:${surface}`]
       };
     }
     if (KNOWN_NORMAL_SURFACES.has(surface)) {

@@ -52,6 +52,7 @@ categories:
     cane: "盲道：导盲砖敲击"
     suspected: "盲道：疑似脚步声"
     suspected_cane: "盲道：疑似导盲砖敲击"
+    turn: "盲道：提示砖"
     default: "【盲道】脚步声"
 
   vehicle_traffic:
@@ -62,3 +63,11 @@ categories:
     gentle: "风：微风"
     strong: "风：风声"
     default: "风：风声"
+
+  page_turn:
+    page: "阅览室：翻书声"
+    default: "阅览室：翻书声"
+
+  writing:
+    writing: "阅览室：写字声"
+    default: "阅览室：写字声"

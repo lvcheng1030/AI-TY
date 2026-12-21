@@ -48,7 +48,7 @@ import * as story from './ui/story.js';
 // —— 双模态环境声音显示 ——
 import * as sounds from './audio/soundEvents.js';
 import * as soundHud from './ui/soundHud.js';
-// —— 双模态声音辅助显示 v2（YAML 配置驱动；默认不启用，?sound=v2 切换）——
+// —— 双模态声音辅助显示 v2（YAML 配置驱动；默认启用，?sound=legacy 切回旧版）——
 import { mountSoundDisplay } from './sound/mount-sound-display.js';
 
 /**
@@ -108,9 +108,10 @@ function boot() {
   // 2.7) 盲文关卡（场景带 braille 字段时生效）
   braille.init();
 
-  // 2.8) 双模态环境声音显示（默认关闭，可独立开关；V/B/N/M 切换）
-  //      v2（?sound=v2）时跳过 legacy 的初始化和事件接线，改由
-  //      mountSoundDisplay() 里的适配器消费同一批声音事件。两套 HUD 不会同时出现。
+  // 2.8) 双模态环境声音显示（默认 v2，?sound=legacy 用旧版；各自开关：
+  //      v2 Alt+1/2/3/4，legacy V/B/N/M）
+  //      仅 legacy 模式初始化 soundHud 与事件接线；v2 由 mountSoundDisplay()
+  //      里的适配器消费同一批声音事件。两套 HUD 不会同时出现。
   if (!USE_SOUND_V2) {
     soundHud.init();
 
@@ -211,6 +212,8 @@ function boot() {
     }).then((handle) => {
       ctx.soundDisplay = handle;
       if (typeof window !== 'undefined') window.__soundDisplay = handle;
+      // 把 v2 的事件总线交给阅览室，翻书/写字也能进入默认声层的字幕与声纹
+      if (handle && handle.soundBus) readingRoom.setSoundBus(handle.soundBus);
       console.info('[main] 声音辅助显示 v2 已就绪（默认关闭，Alt+1 字幕 / Alt+2 声纹）');
     }).catch((err) => {
       console.warn('[main] 声音辅助显示 v2 不可用（不影响游戏）：', err && err.message);

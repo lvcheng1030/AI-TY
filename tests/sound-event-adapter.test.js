@@ -76,6 +76,19 @@ test('脚步声：真实 sound:footstep 事件直接映射；盲道/普通按路
   adapter.dispose();
 });
 
+test('盲道拐角：tactile_turn 仍归盲道，子类是 turn（提示砖），不混成普通脚步', () => {
+  const { coreBus, soundBus, adapter, now } = setup();
+  coreBus.emit(EVENTS.SESSION_START, { sceneId: 'x' });
+  coreBus.emit('sound:footstep', { surface: 'tactile_turn' });
+  const active = soundBus.getActive(now());
+  const turn = active.find((e) => e.category === 'footstep_blind' && e.subCategory === 'turn');
+  assert.ok(turn, '应有 footstep_blind / turn 事件');
+  assert.equal(turn.isBlindPathFootstep, true);
+  assert.equal(turn.actionText, '提示砖');
+  assert.ok(turn.confidence >= 0.9);
+  adapter.dispose();
+});
+
 test('汽车喇叭：sound:horn 事件带真实位置 → car_horn 带方向/距离/长按子类', () => {
   const { coreBus, soundBus, adapter, now } = setup();
   coreBus.emit(EVENTS.SESSION_START, { sceneId: 'x' });

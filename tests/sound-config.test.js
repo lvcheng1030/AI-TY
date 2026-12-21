@@ -18,6 +18,15 @@ test('外部配置能解析：类别、字幕模板、声纹样式三处齐全',
   assert.ok(soundMap.direction.centerDeg > 0);
 });
 
+test('新增类别：阅览室翻书 / 写字，以及盲道提示砖子类', () => {
+  const { soundMap, subtitleMap } = loadRepoConfigs();
+  assert.ok(soundMap.categories.page_turn);
+  assert.ok(soundMap.categories.writing);
+  assert.ok(subtitleMap.categories.page_turn);
+  assert.ok(subtitleMap.categories.writing);
+  assert.ok(subtitleMap.categories.footstep_blind.turn.includes('提示砖'));
+});
+
 test('subtitle_map 含需求要求的四条盲道文案', () => {
   const { subtitleMap } = loadRepoConfigs();
   const blind = subtitleMap.categories.footstep_blind;

@@ -8,6 +8,49 @@
 
 ---
 
+## T-016 · 合入 v2 双模态声层（并补齐提示砖 / 阅览室事件）
+
+| 项 | 值 |
+| --- | --- |
+| 日期 | 2026-12-21 |
+| 来源 | 从 GitHub 拉取 `sdffffafafaSD` 的 `feat/dual-modal-sound-display` |
+| 验证 | v2 Node 35/35；默认 v2 浏览器 6/6；`world.test.html` 38/38；e2e 3/3；321 剧情 15/15 |
+
+### 一、合并
+
+- 合并 `origin/feat/dual-modal-sound-display`（537dcb8：默认启用 v2 声层，
+  `?sound=legacy` 切回旧版）。
+- 冲突只有 `src/main.js` 一处：阅览室 `readingRoom.update()` 始终执行；
+  legacy 的环境声采样只在 `!USE_SOUND_V2` 时执行。
+- 默认声层由 legacy 变为 v2（开关 Alt+1/2/3/4）；legacy 仍可通过
+  `?sound=legacy` 使用（V/B/N/M）。
+
+### 二、补齐 v2 对本次新增声源的识别
+
+合并时发现 v2 不认识我们刚加的 `tactile_turn` 与阅览室声：
+
+- `src/sound/sound-event-adapter.js`：`SURFACE_FEATURES` 加 `tactile_turn`；
+  该路面的脚步子类为 `turn`，动作文本「提示砖」；拐杖探测也接受 `tactile_turn`。
+- `src/core/blind-path-classifier.js`：`tactile_turn` 按盲道确认，不落进“未知地形”。
+- `src/config/sound_map.yaml` / `subtitle_map.yaml` / `soundprint_style.json`：
+  `footstep_blind.turn` → 「盲道：提示砖」；新增 `page_turn` / `writing` 类别
+  （字幕「阅览室：翻书声 / 写字声」）。
+- `src/world/readingRoom.js` + `src/main.js`：v2 挂载后把 `handle.soundBus`
+  注入阅览室，翻书/写字同时进入 v2 的字幕与声纹。
+
+### 三、验证
+
+| 检查 | 实测 |
+| --- | --- |
+| `node --test`（v2 声音相关 7 个文件） | **35/35**（新增提示砖/配置断言） |
+| 默认 v2 浏览器（`?scene=scene2`） | 6/6；写字事件进入 v2；提示砖 → `footstep_blind/turn`，字幕「盲道：提示砖」 |
+| 运行期异常 | 0 |
+| `tests/world.test.html` | 38/38 |
+| `tools/e2e_smoke.mjs` | 3/3、completed、consoleErrors 空 |
+| 321 剧情字幕全流程 | 15/15 |
+
+---
+
 ## T-015 · 盲道拐角 = 圆点提示砖（听觉 / 读屏 / HUD 的模拟）
 
 | 项 | 值 |

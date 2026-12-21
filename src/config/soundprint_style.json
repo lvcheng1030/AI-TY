@@ -105,6 +105,28 @@
       "samples": 16,
       "amplitude": 0.25,
       "lineWidth": 0.8
+    },
+    "page_turn": {
+      "color": "#d9c7a3",
+      "waveform": "cloud",
+      "arcSpanDeg": 50,
+      "opacity": 0.65,
+      "icon": "dots",
+      "label": "翻书",
+      "samples": 20,
+      "amplitude": 0.4,
+      "lineWidth": 1.0
+    },
+    "writing": {
+      "color": "#cdb98a",
+      "waveform": "cloud",
+      "arcSpanDeg": 40,
+      "opacity": 0.6,
+      "icon": "dot",
+      "label": "写字",
+      "samples": 20,
+      "amplitude": 0.35,
+      "lineWidth": 1.0
     }
   },
   "default": {

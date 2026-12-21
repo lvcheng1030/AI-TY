@@ -98,6 +98,7 @@ categories:
       cane: 导盲砖敲击
       suspected: 疑似脚步声
       suspected_cane: 疑似导盲砖敲击
+      turn: 提示砖
 
   # 可扩展类别：车道 / 风
   vehicle_traffic:
@@ -130,6 +131,37 @@ categories:
     labelsBySubCategory:
       gentle: 微风
       strong: 风声
+
+  # 盲文阅览室的环境小事件：翻书 / 写字（由 readingRoom.js 直接发布）
+  page_turn:
+    label: 阅览室翻书
+    priority: 33
+    ttlMs: 1800
+    mergeWindowMs: 1200
+    waveformProfile: cloud
+    frequencyBand: high
+    transientType: short
+    durationMs: 520
+    intensity: 0.35
+    defaultSubCategory: page
+    defaultActionText: 翻书声
+    labelsBySubCategory:
+      page: 翻书声
+
+  writing:
+    label: 阅览室写字
+    priority: 31
+    ttlMs: 2400
+    mergeWindowMs: 1400
+    waveformProfile: cloud
+    frequencyBand: high
+    transientType: sustained
+    durationMs: 1600
+    intensity: 0.32
+    defaultSubCategory: writing
+    defaultActionText: 写字声
+    labelsBySubCategory:
+      writing: 写字声
 
 # 场景 content/*.json 里 emitter.audio → 声音事件类别。
 # 没有映射的 emitter 不会产生事件（不会报错）。

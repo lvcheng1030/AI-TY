@@ -37,6 +37,11 @@ const SURFACE_FEATURES = {
     transientType: 'sharp', frequencyBand: 'high',
     clickiness: 0.95, rhythmStability: 0.9, reflection: 'crisp'
   },
+  // 盲道拐角的圆点提示砖：更硬、更脆、更碎，仍是确认的盲道
+  tactile_turn: {
+    transientType: 'sharp', frequencyBand: 'high',
+    clickiness: 1.0, rhythmStability: 0.95, reflection: 'crisp'
+  },
   concrete: {
     transientType: 'soft', frequencyBand: 'mid',
     clickiness: 0.3, rhythmStability: 0.85, reflection: 'dull'
@@ -117,11 +122,12 @@ export function createSoundEventAdapter(options = {}) {
     const cls = classifier.classify(features);
     const blind = cls.isBlindPathFootstep;
     const suspected = cls.blindPathStatus === 'suspected';
+    const isTurn = surface === 'tactile_turn';
     emit({
       category: blind ? 'footstep_blind' : 'footstep_normal',
-      subCategory: blind ? (suspected ? 'suspected' : 'footstep') : 'single',
-      sourceName: blind ? '盲道' : '人行道',
-      actionText: suspected ? '疑似脚步声' : '脚步声',
+      subCategory: isTurn ? 'turn' : (blind ? (suspected ? 'suspected' : 'footstep') : 'single'),
+      sourceName: isTurn ? '盲道提示砖' : (blind ? '盲道' : '人行道'),
+      actionText: isTurn ? '提示砖' : (suspected ? '疑似脚步声' : '脚步声'),
       subtitleTag: blind ? '盲道' : '',
       directionAngle: 0,
       distance: 0.5,
@@ -255,11 +261,11 @@ export function createSoundEventAdapter(options = {}) {
   function onCaneProbe(p) {
     if (!active || !p) return;
     // 只有敲在盲道上才生成「盲道拐杖」事件；普通路面敲击不占用盲道显示
-    if (p.surface !== 'tactile') return;
+    if (p.surface !== 'tactile' && p.surface !== 'tactile_turn') return;
     const nowMs = now();
     const pos = safePlayer() || { x: 0, z: 0 };
     const features = {
-      surfaceType: 'tactile',
+      surfaceType: p.surface,
       isCaneTap: true,
       transientType: 'sharp',
       frequencyBand: 'high',

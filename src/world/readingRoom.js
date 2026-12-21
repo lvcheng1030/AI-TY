@@ -37,6 +37,8 @@ let clock = 0;
 let nextAt = FIRST_MIN;
 let lastSpot = null;
 let live = [];
+/** v2 双模态声层的 SoundEventBus（默认声层；由 main 在挂载后注入） */
+let v2Bus = null;
 
 const stats = { played: 0, last: null };
 
@@ -116,16 +118,43 @@ function playOne(p) {
   }, 3200);
   live.push({ id, timer });
 
-  // 双模态声音显示（若开着）也记一条
+  // legacy 双模态声音显示（若开着）也记一条
+  let legacyEvent = null;
   try {
-    sounds.emitterEvent(p, { audio: pick.audio, pos: pick.pos, gain: pick.gain });
+    legacyEvent = sounds.emitterEvent(p, { audio: pick.audio, pos: pick.pos, gain: pick.gain });
   } catch (_) {}
+
+  // 默认的 v2 声层（?sound=legacy 时 v2Bus 为 null，不会重复）
+  if (v2Bus) {
+    const isPage = pick.audio.startsWith('page_turn');
+    try {
+      v2Bus.publish({
+        category: isPage ? 'page_turn' : 'writing',
+        subCategory: isPage ? 'page' : 'writing',
+        sourceName: '阅览室',
+        actionText: isPage ? '翻书声' : '写字声',
+        directionAngle: legacyEvent ? legacyEvent.directionAngle : 0,
+        distance: legacyEvent ? legacyEvent.distance : 8,
+        intensity: legacyEvent ? legacyEvent.intensity : 0.35,
+        confidence: legacyEvent ? legacyEvent.confidence : 0.8,
+        sourcePosition: { x: pick.pos[0], z: pick.pos[1] }
+      });
+    } catch (_) {}
+  }
 
   stats.played += 1;
   stats.last = { audio: pick.audio, pos: pick.pos, at: Date.now() };
 }
 
 /* ------------------------- 调试 ------------------------- */
+
+/**
+ * 把 v2 双模态声层的 SoundEventBus 注入进来（默认声层）。
+ * legacy 模式不调用，翻书/写字仍由上面的 legacy 通道接收。
+ */
+export function setSoundBus(bus) {
+  v2Bus = bus || null;
+}
 
 export function debugState() {
   const cur = scene.getCurrent();
@@ -140,4 +169,4 @@ export function debugState() {
   };
 }
 
-export default { init, update, debugState };
+export default { init, update, setSoundBus, debugState };
