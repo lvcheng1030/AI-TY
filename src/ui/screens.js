@@ -36,6 +36,7 @@ import * as voice from '../speech/voice.js';
 import * as player from '../world/player.js';
 import * as scene from '../world/scene.js';
 import * as session from '../game/session.js';
+import * as sonar from './sonar.js';
 
 /* ------------------------------------------------------------
  * 常量
@@ -800,7 +801,12 @@ function writeStatus() {
 
   const elapsed = S.startedAt ? Math.max(0, (now() - S.startedAt) / 1000) : 0;
   const title = S.sceneTitle || '未载入场景';
-  el.textContent = `${title} · 已用时 ${formatTime(elapsed)}`;
+  let attText = '';
+  try {
+    const att = sonar.getAttention();
+    if (att && att.max) attText = ` · 显像 ${att.remaining}/${att.max}`;
+  } catch (_) {}
+  el.textContent = `${title} · 已用时 ${formatTime(elapsed)}${attText}`;
 }
 
 function formatTime(seconds) {
@@ -903,13 +909,24 @@ function fillResult(r) {
       : '这一局在这里结束。没走完也没关系 —— 换一局再来。'
   );
 
+  const g = computeGrade(r);
+
   const rows = [
     ['用时', formatTime(r.elapsed)],
+    ['评级', `${g.grade} · ${g.score} 分`],
     ['完成任务', done],
     ['敲杖次数', String(r.caneProbes)],
     ['被提示次数', String(r.hints)],
     ['语音识别失败', String(r.asrFailures)]
   ];
+
+  // 最佳成绩：只记「完成」的局
+  let best = readBest();
+  if (r.completed && (!best || g.score > best.score)) {
+    best = { score: g.score, grade: g.grade, elapsed: r.elapsed };
+    writeBest(best);
+  }
+  if (best) rows.push(['最佳成绩', `${best.grade} · ${best.score} 分`]);
 
   const dl = S.els.resStats;
   dl.textContent = '';
@@ -922,9 +939,44 @@ function fillResult(r) {
   }
 }
 
+/* —— 评级 —— */
+
+const BEST_KEY = 'blindbox.best.v1';
+
+function readBest() {
+  try { return JSON.parse(localStorage.getItem(BEST_KEY) || 'null'); } catch (_) { return null; }
+}
+
+function writeBest(v) {
+  try { localStorage.setItem(BEST_KEY, JSON.stringify(v)); } catch (_) {}
+}
+
+/**
+ * 评级：满分 100。
+ *   45 秒内不扣时；每超 1 秒 −1；被提示一次 −5；敲杖超过 10 次开始扣；
+ *   每一步省下来的「显像」加 4 分（省着用有奖）。
+ *   没完成任务的局最多 C。
+ */
+function computeGrade(r) {
+  let att = null;
+  try { att = sonar.getAttention(); } catch (_) {}
+
+  let score = 100;
+  score -= Math.max(0, Math.round((r.elapsed || 0) - 45));
+  score -= Math.min(40, (r.hints || 0) * 5);
+  score -= Math.max(0, (r.caneProbes || 0) - 10);
+  if (att) score += att.remaining * 4;
+  if (!r.completed) score = Math.min(score, 40);
+  score = Math.max(0, Math.min(100, score));
+
+  const grade = score >= 90 ? 'S' : score >= 75 ? 'A' : score >= 60 ? 'B' : score >= 40 ? 'C' : 'D';
+  return { score, grade };
+}
+
 function summaryText(r) {
   const done = r.tasksTotal > 0 ? `完成任务 ${r.tasksDone} 个，共 ${r.tasksTotal} 个` : `完成任务 ${r.tasksDone} 个`;
-  return `本局结束。用时 ${formatTime(r.elapsed)}，${done}，` +
+  const g = computeGrade(r);
+  return `本局结束。评级 ${g.grade}，得分 ${g.score} 分。用时 ${formatTime(r.elapsed)}，${done}，` +
          `敲杖 ${r.caneProbes} 次，被提示 ${r.hints} 次，语音识别失败 ${r.asrFailures} 次。`;
 }
 

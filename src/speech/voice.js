@@ -393,8 +393,24 @@ if (typeof window !== 'undefined') {
   window.__voiceDebug = debugState;
 }
 
+/** 上一次真正开口的台词 id（没有则 null） */
+export function lastSpokenLine() {
+  return lastSpokenId;
+}
+
+/**
+ * 「再说一遍」：把上一句立刻重播。
+ * 故意绕过 speak() 的 0.8s 去重窗口（这是玩家主动要求，不是误触）。
+ */
+export function repeatLast() {
+  if (!lastSpokenId) return false;
+  lastSpokenAt = -1e9;
+  return speak(lastSpokenId, { priority: PRIORITY.HINT, interrupt: true });
+}
+
 export default {
   init, attachContext, preload, speak,
   stopCurrent, stopAll, isSpeaking, currentLine, queueLength,
-  missingLines, loadedLines, debugState, PRIORITY
+  missingLines, loadedLines, debugState, PRIORITY,
+  lastSpokenLine, repeatLast
 };

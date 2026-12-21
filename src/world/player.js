@@ -141,10 +141,15 @@ export function update(dt) {
     }
   }
 
-  // 2) 先算期望位置
+  // 2) 先算期望位置（语音「走快点 / 走慢点」只改步速倍率，其它不变）
   const prevX = state.x;
   const prevZ = state.z;
-  const next = integrate(state, input, dt);
+  const effCfg = speedScale === 1 ? CONFIG : {
+    ...CONFIG,
+    WALK_SPEED: CONFIG.WALK_SPEED * speedScale,
+    BACK_SPEED: CONFIG.BACK_SPEED * speedScale
+  };
+  const next = integrate(state, input, dt, effCfg);
 
   // 3) 碰撞修正
   const fixed = collision.resolve(next, CONFIG.RADIUS);
@@ -199,6 +204,18 @@ export function update(dt) {
 
 /** 当前实际移动速度（米/秒）。撞墙或静止时为 0。 */
 let currentSpeed = 0;
+
+/** 语音调速的步速倍率（1 = 默认）。只由 responder 通过 setSpeedScale 改。 */
+let speedScale = 1;
+
+export function setSpeedScale(k) {
+  const v = Number(k);
+  if (!Number.isFinite(v)) return speedScale;
+  speedScale = Math.max(0.5, Math.min(1.6, v));
+  return speedScale;
+}
+
+export function getSpeedScale() { return speedScale; }
 
 /** 判定"是不是在走"的速度下限 —— 低于它不发出脚步声 */
 export const WALK_SPEED_THRESHOLD = 0.05;
@@ -392,6 +409,7 @@ export function teleport(x, z, heading) {
   state.heading = normalize360(typeof heading === 'number' ? heading : start.heading);
   applySurface();
   elapsed = 0;
+  speedScale = 1;
   lastDeviationHint = -Infinity;
   lastBlockedHint = -Infinity;
   lastBlockedAssist = -Infinity;

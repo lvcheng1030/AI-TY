@@ -530,4 +530,9 @@ function drawTarget(now) {
   }
 }
 
-export default { init };
+/** 剩余「注意力」（显像次数）。状态行用它显示：显像 5/6 */
+export function getAttention() {
+  return { remaining: attention, max: ATTENTION_MAX };
+}
+
+export default { init, getAttention };
