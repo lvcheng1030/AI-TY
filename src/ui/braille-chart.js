@@ -169,6 +169,17 @@ let closeBtn = null;
 let lastFocused = null;
 let lastClosedAt = 0;
 
+/* 翻页状态：把对照表做成一页一页的「盲文对照手册」 */
+let bookPage = 0;
+let pageEls = [];
+let bodyEl = null;
+let prevBtn = null;
+let nextBtn = null;
+let pageNoEl = null;
+let compareEl = null;
+let compareCells = null;
+let compareTimer = 0;
+
 const KEY_H = 'KeyH';
 const STYLE_ID = 'braille-chart-style';
 const ROOT_ID = 'braille-chart';
@@ -439,6 +450,70 @@ const CSS_TEXT = `
 }
 .bc-foot-keys { color: #9aa4b2; white-space: nowrap; }
 
+/* —— 翻页：像翻书一样一页一页对照 —— */
+.bc-page { padding: 2px 0 0; }
+.bc-page[hidden] { display: none; }
+.bc-page.bc-turn-next { animation: bcTurnNext .34s cubic-bezier(.2, .72, .25, 1); }
+.bc-page.bc-turn-prev { animation: bcTurnPrev .34s cubic-bezier(.2, .72, .25, 1); }
+@keyframes bcTurnNext {
+  from { opacity: .12; transform: perspective(1200px) rotateY(-12deg) translateX(30px); filter: brightness(.65); }
+  to { opacity: 1; transform: none; filter: none; }
+}
+@keyframes bcTurnPrev {
+  from { opacity: .12; transform: perspective(1200px) rotateY(12deg) translateX(-30px); filter: brightness(.65); }
+  to { opacity: 1; transform: none; filter: none; }
+}
+
+.bc-compare {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 12px;
+  padding: 8px 10px;
+  border: 1px dashed rgba(255, 209, 102, .35);
+  border-radius: 10px;
+  background: rgba(255, 209, 102, .05);
+  overflow-x: auto;
+  overflow-y: hidden;
+  white-space: nowrap;
+  font-size: 12px;
+  color: #b9c2cf;
+}
+.bc-compare[hidden] { display: none; }
+.bc-compare-label { flex: none; color: #ffd166; font-weight: 600; letter-spacing: .08em; }
+.bc-compare-cells { display: flex; align-items: center; gap: 7px; flex-wrap: nowrap; }
+.bc-compare-hint { flex: none; color: #6c7785; }
+
+/* 从读牌面板克隆来的点阵在「对照条」里缩成 mini 格，只占一行 */
+.bc-compare-cells .bs-braille-word { display: inline-flex; flex-wrap: nowrap; align-items: center; gap: 5px; }
+.bc-compare-cells .bs-braille-cell {
+  display: grid;
+  grid-template-columns: repeat(2, 7px);
+  grid-auto-rows: 7px;
+  gap: 2px 3px;
+  width: 17px;
+  flex: none;
+}
+.bc-compare-cells .bs-braille-dot { width: 7px; height: 7px; }
+.bc-compare-cells .bs-braille-dot.on { box-shadow: 0 0 5px rgba(255, 209, 102, .42); }
+
+.bc-pager { display: flex; align-items: center; gap: 8px; }
+.bc-pagebtn {
+  padding: 5px 10px;
+  border: 1px solid rgba(255, 209, 102, .32);
+  border-radius: 8px;
+  background: rgba(255, 209, 102, .07);
+  color: #ffd166;
+  font: 600 12px/1.2 system-ui, -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif;
+  letter-spacing: .04em;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.bc-pagebtn:hover:not(:disabled) { background: rgba(255, 209, 102, .16); border-color: rgba(255, 209, 102, .55); }
+.bc-pagebtn:disabled { opacity: .28; cursor: default; }
+.bc-pagebtn:focus-visible { outline: 3px solid #5aa9ff; outline-offset: 2px; }
+.bc-pageno { color: #cfd6e1; font-size: 12px; font-variant-numeric: tabular-nums; letter-spacing: .06em; white-space: nowrap; }
+
 @media (max-width: 760px) {
   #braille-chart { padding: 2.5vh 2vw; }
   .bc-head { padding: 14px 16px 11px; }
@@ -460,52 +535,65 @@ const SKELETON_HTML = `
   <header class="bc-head">
     <div class="bc-heading">
       <h2 class="bc-title" id="bc-title">盲文对照表</h2>
-      <p class="bc-hint" id="bc-hint">按 H 关闭<span class="bc-hint-sub"> · Esc 也可关闭</span></p>
+      <p class="bc-hint" id="bc-hint">← → 翻页对照 · 按 H 关闭<span class="bc-hint-sub"> · Esc 也可关闭</span></p>
     </div>
     <button type="button" class="bc-close" aria-label="关闭盲文对照表">关闭 <span aria-hidden="true">×</span></button>
   </header>
   <div class="bc-body" tabindex="0" role="region" aria-label="盲文对照内容">
-    <div class="bc-intro">
-      <section class="bc-box" aria-labelledby="bc-legend-title">
-        <h3 class="bc-section-title" id="bc-legend-title">六点编号</h3>
-        <div class="bc-legend-row">
-          <div class="bc-legend-grid" role="img" aria-label="六点编号：左列从上到下是 1、2、3，右列从上到下是 4、5、6">
-            <span class="bc-legend-num" aria-hidden="true">1</span>
-            <span class="bc-legend-num" aria-hidden="true">4</span>
-            <span class="bc-legend-num" aria-hidden="true">2</span>
-            <span class="bc-legend-num" aria-hidden="true">5</span>
-            <span class="bc-legend-num" aria-hidden="true">3</span>
-            <span class="bc-legend-num" aria-hidden="true">6</span>
-          </div>
-          <p class="bc-legend-text">每个盲文字符都是 <b>2×3 的点阵</b>：左列 1、2、3，右列 4、5、6。亮起的琥珀色圆点表示凸起。</p>
-        </div>
-      </section>
-      <section class="bc-box" aria-labelledby="bc-signs-title">
-        <h3 class="bc-section-title" id="bc-signs-title">大写符 · 数字符 · 空格</h3>
-        <div class="bc-sign-list">
-          <div class="bc-sign-row">
-            <span class="bc-inline-cells" data-cells="⠠⠁" aria-hidden="true"></span>
-            <p class="bc-sign-text"><b>大写符 <span class="bc-glyph">⠠</span></b>：每个大写字母前各加一次。A → <span class="bc-glyph">⠠⠁</span>，AI → <span class="bc-glyph">⠠⠁⠠⠊</span>。</p>
-          </div>
-          <div class="bc-sign-row">
-            <span class="bc-inline-cells" data-cells="⠼⠁⠃⠉" aria-hidden="true"></span>
-            <p class="bc-sign-text"><b>数字符 <span class="bc-glyph">⠼</span></b>：连续数字串前只加一次。123 → <span class="bc-glyph">⠼⠁⠃⠉</span>。</p>
-          </div>
-          <div class="bc-sign-row">
-            <span class="bc-space-chip" aria-hidden="true">␣</span>
-            <p class="bc-sign-text"><b>空格</b>：词与词之间留一格空白，原样写一个空格，不用盲文字符。</p>
-          </div>
-        </div>
-      </section>
+    <div class="bc-compare" id="bc-compare" hidden>
+      <span class="bc-compare-label">正在对照</span>
+      <span class="bc-compare-cells" id="bc-compare-cells"></span>
+      <span class="bc-compare-hint">← → 翻页找对应字符</span>
     </div>
 
-    <section class="bc-section" aria-labelledby="bc-letters-title">
-      <h3 class="bc-section-title" id="bc-letters-title">字母 a–z <span class="bc-count">26 个</span></h3>
-      <div class="bc-grid bc-grid-letters" data-grid="letters"></div>
+    <section class="bc-page" data-page="0" aria-label="第 1 页：六点编号与符号">
+      <div class="bc-intro">
+        <section class="bc-box" aria-labelledby="bc-legend-title">
+          <h3 class="bc-section-title" id="bc-legend-title">六点编号</h3>
+          <div class="bc-legend-row">
+            <div class="bc-legend-grid" role="img" aria-label="六点编号：左列从上到下是 1、2、3，右列从上到下是 4、5、6">
+              <span class="bc-legend-num" aria-hidden="true">1</span>
+              <span class="bc-legend-num" aria-hidden="true">4</span>
+              <span class="bc-legend-num" aria-hidden="true">2</span>
+              <span class="bc-legend-num" aria-hidden="true">5</span>
+              <span class="bc-legend-num" aria-hidden="true">3</span>
+              <span class="bc-legend-num" aria-hidden="true">6</span>
+            </div>
+            <p class="bc-legend-text">每个盲文字符都是 <b>2×3 的点阵</b>：左列 1、2、3，右列 4、5、6。亮起的琥珀色圆点表示凸起。</p>
+          </div>
+        </section>
+        <section class="bc-box" aria-labelledby="bc-signs-title">
+          <h3 class="bc-section-title" id="bc-signs-title">大写符 · 数字符 · 空格</h3>
+          <div class="bc-sign-list">
+            <div class="bc-sign-row">
+              <span class="bc-inline-cells" data-cells="⠠⠁" aria-hidden="true"></span>
+              <p class="bc-sign-text"><b>大写符 <span class="bc-glyph">⠠</span></b>：每个大写字母前各加一次。A → <span class="bc-glyph">⠠⠁</span>，AI → <span class="bc-glyph">⠠⠁⠠⠊</span>。</p>
+            </div>
+            <div class="bc-sign-row">
+              <span class="bc-inline-cells" data-cells="⠼⠁⠃⠉" aria-hidden="true"></span>
+              <p class="bc-sign-text"><b>数字符 <span class="bc-glyph">⠼</span></b>：连续数字串前只加一次。123 → <span class="bc-glyph">⠼⠁⠃⠉</span>。</p>
+            </div>
+            <div class="bc-sign-row">
+              <span class="bc-space-chip" aria-hidden="true">␣</span>
+              <p class="bc-sign-text"><b>空格</b>：词与词之间留一格空白，原样写一个空格，不用盲文字符。</p>
+            </div>
+          </div>
+        </section>
+      </div>
     </section>
 
-    <section class="bc-section" aria-labelledby="bc-digits-title">
-      <h3 class="bc-section-title" id="bc-digits-title">数字 0–9 <span class="bc-count">10 个</span></h3>
+    <section class="bc-page" data-page="1" aria-label="第 2 页：字母 a 到 m" hidden>
+      <h3 class="bc-section-title">字母 a–m <span class="bc-count">13 个</span></h3>
+      <div class="bc-grid bc-grid-letters" data-grid="letters-a"></div>
+    </section>
+
+    <section class="bc-page" data-page="2" aria-label="第 3 页：字母 n 到 z" hidden>
+      <h3 class="bc-section-title">字母 n–z <span class="bc-count">13 个</span></h3>
+      <div class="bc-grid bc-grid-letters" data-grid="letters-b"></div>
+    </section>
+
+    <section class="bc-page" data-page="3" aria-label="第 4 页：数字 0 到 9" hidden>
+      <h3 class="bc-section-title">数字 0–9 <span class="bc-count">10 个</span></h3>
       <p class="bc-note">
         <span class="bc-inline-cells" data-cells="⠼" aria-hidden="true"></span>
         <span><b>数字符 <span class="bc-glyph">⠼</span></b>（点 3、4、5、6）写在连续数字串前，只写一次；<b>1–9</b> 用 a–i 的点位，<b>0</b> 用 j 的点位。例：123 → <span class="bc-glyph">⠼⠁⠃⠉</span>。</span>
@@ -513,14 +601,19 @@ const SKELETON_HTML = `
       <div class="bc-grid bc-grid-digits" data-grid="digits"></div>
     </section>
 
-    <section class="bc-section" aria-labelledby="bc-punct-title">
-      <h3 class="bc-section-title" id="bc-punct-title">常用标点 <span class="bc-count">14 个</span></h3>
+    <section class="bc-page" data-page="4" aria-label="第 5 页：常用标点" hidden>
+      <h3 class="bc-section-title">常用标点 <span class="bc-count">14 个</span></h3>
       <div class="bc-grid bc-grid-punct" data-grid="punctuation"></div>
     </section>
   </div>
   <footer class="bc-foot">
-    <span>标准英语一级盲文（UEB Grade 1）· 未收录的字符自动跳过</span>
-    <span class="bc-foot-keys">按 H 或 Esc 关闭</span>
+    <div class="bc-pager" role="group" aria-label="翻页">
+      <button type="button" class="bc-pagebtn" id="bc-prev-page" aria-label="上一页">‹ 上一页</button>
+      <span class="bc-pageno" id="bc-page-no" aria-live="polite">第 1 / 5 页</span>
+      <button type="button" class="bc-pagebtn" id="bc-next-page" aria-label="下一页">下一页 ›</button>
+    </div>
+    <span class="bc-foot-note">标准英语一级盲文（UEB Grade 1）</span>
+    <span class="bc-foot-keys">← → 翻页 · H 或 Esc 关闭</span>
   </footer>
 </section>
 `;
@@ -629,13 +722,16 @@ function hydrateInlineCells() {
 }
 
 function populateCards() {
-  const lettersBox = root.querySelector('[data-grid="letters"]');
+  const lettersA = root.querySelector('[data-grid="letters-a"]');
+  const lettersB = root.querySelector('[data-grid="letters-b"]');
   const digitsBox = root.querySelector('[data-grid="digits"]');
   const punctBox = root.querySelector('[data-grid="punctuation"]');
 
-  if (lettersBox) {
+  // 手册把 26 个字母拆成两页：a–m 在第 2 页，n–z 在第 3 页。
+  const fillLetters = (box, chars) => {
+    if (!box) return;
     const frag = document.createDocumentFragment();
-    for (const ch of 'abcdefghijklmnopqrstuvwxyz') {
+    for (const ch of chars) {
       const braille = LETTERS[ch];
       const dots = dotsLabel(braille);
       const card = makeCard(
@@ -647,8 +743,10 @@ function populateCards() {
       card.appendChild(makeText('span', 'bc-label bc-label-letter', ch, true));
       frag.appendChild(card);
     }
-    lettersBox.appendChild(frag);
-  }
+    box.appendChild(frag);
+  };
+  fillLetters(lettersA, 'abcdefghijklm');
+  fillLetters(lettersB, 'nopqrstuvwxyz');
 
   if (digitsBox) {
     const frag = document.createDocumentFragment();
@@ -733,6 +831,18 @@ function ensureDom() {
   hydrateInlineCells();
   populateCards();
 
+  bodyEl = root.querySelector('.bc-body');
+  pageEls = Array.from(root.querySelectorAll('.bc-page'));
+  prevBtn = root.querySelector('#bc-prev-page');
+  nextBtn = root.querySelector('#bc-next-page');
+  pageNoEl = root.querySelector('#bc-page-no');
+  compareEl = root.querySelector('#bc-compare');
+  compareCells = root.querySelector('#bc-compare-cells');
+
+  if (prevBtn) prevBtn.addEventListener('click', () => turnPage(-1));
+  if (nextBtn) nextBtn.addEventListener('click', () => turnPage(1));
+  showPage(0, 0);
+
   if (closeBtn) closeBtn.addEventListener('click', () => close());
   // 只有点在遮罩本身（不是面板内部）才关闭。
   root.addEventListener('click', (e) => {
@@ -740,6 +850,63 @@ function ensureDom() {
   });
 
   host.appendChild(root);
+}
+
+/* ------------------------- 浮层：翻页 ------------------------- */
+
+function updatePager() {
+  const n = pageEls.length || 1;
+  if (pageNoEl) pageNoEl.textContent = `第 ${bookPage + 1} / ${n} 页`;
+  if (prevBtn) prevBtn.disabled = bookPage <= 0;
+  if (nextBtn) nextBtn.disabled = bookPage >= n - 1;
+}
+
+/**
+ * 翻到第 index 页（0 起）。dir: +1 往后翻 / -1 往前翻 / 0 直接显示。
+ * 加一个 transform+opacity 的「翻页」动画：往后翻从右侧转进来，往前翻从左侧转回来。
+ */
+function showPage(index, dir = 0) {
+  if (!pageEls.length) return;
+  const i = Math.max(0, Math.min(pageEls.length - 1, index));
+  const changed = i !== bookPage || pageEls[i].hidden;
+  bookPage = i;
+
+  for (let k = 0; k < pageEls.length; k++) {
+    const el = pageEls[k];
+    const on = k === i;
+    el.hidden = !on;
+    el.classList.remove('bc-turn-next', 'bc-turn-prev');
+    if (on && changed && dir) {
+      // 触发一次重排，好让动画每次都从头播
+      void el.offsetWidth;
+      el.classList.add(dir > 0 ? 'bc-turn-next' : 'bc-turn-prev');
+    }
+  }
+
+  try { panelEl.scrollTop = 0; } catch (_) {}
+  try { if (bodyEl) bodyEl.scrollTop = 0; } catch (_) {}
+  updatePager();
+}
+
+function turnPage(delta) {
+  if (!pageEls.length) return;
+  showPage(bookPage + delta, delta);
+}
+
+/** 「正在对照」条：读牌面板开着时，把它那块牌的盲文点阵摆在书页顶上，方便边看边翻。 */
+function refreshCompare() {
+  if (!compareEl || !compareCells) return;
+  let src = null;
+  try { src = document.querySelector('#bs-braille-panel.on #bs-braille-cells'); } catch (_) {}
+  if (!src || !src.children.length) {
+    compareEl.hidden = true;
+    return;
+  }
+  const clone = src.cloneNode(true);
+  for (const n of clone.querySelectorAll('[id]')) n.removeAttribute('id');
+  compareCells.textContent = '';
+  while (clone.firstChild) compareCells.appendChild(clone.firstChild);
+  compareEl.hidden = false;
 }
 
 /* ------------------------- 浮层：键盘 ------------------------- */
@@ -869,6 +1036,24 @@ function onKeyDown(e) {
     return;
   }
 
+  // 翻页：← 上一页 / → 下一页（PageUp / PageDown / Home / End 也可用）。
+  if (code === 'ArrowRight' || code === 'PageDown' || code === 'End') {
+    e.preventDefault();
+    e.stopPropagation();
+    e.stopImmediatePropagation();
+    if (code === 'End') showPage(pageEls.length - 1, 1);
+    else turnPage(1);
+    return;
+  }
+  if (code === 'ArrowLeft' || code === 'PageUp' || code === 'Home') {
+    e.preventDefault();
+    e.stopPropagation();
+    e.stopImmediatePropagation();
+    if (code === 'Home') showPage(0, -1);
+    else turnPage(-1);
+    return;
+  }
+
   // 模态浮层：拦住其余按键的传播，别让背后的面板 / 游戏同时响应。
   e.stopPropagation();
   e.stopImmediatePropagation();
@@ -919,6 +1104,10 @@ export function open() {
     panelEl.scrollTop = 0;
   } catch (_) {}
 
+  // 若此刻正开着一块盲文告示牌，把它的点阵压到书页顶上，边翻边对照。
+  refreshCompare();
+  if (!compareTimer) compareTimer = setInterval(refreshCompare, 500);
+
   try {
     panelEl.focus({ preventScroll: true });
   } catch (_) {
@@ -937,6 +1126,7 @@ export function close() {
 
   root.hidden = true;
   lastClosedAt = Date.now();
+  if (compareTimer) { clearInterval(compareTimer); compareTimer = 0; }
 
   const target = lastFocused;
   lastFocused = null;
