@@ -14,7 +14,7 @@ import { PriorityScheduler, remainingTtl } from '../core/priority-scheduler.js';
 
 const DEFAULT_DISPLAY = {
   maxLines: 8,
-  position: 'top-left',
+  position: 'bottom-left',
   widthPx: 340,
   maxWidthPx: 360,
   topPx: 18,

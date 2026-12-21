@@ -6,7 +6,7 @@ locale: zh-CN
 # 列表外观与容量（6~10 行，默认 8）
 display:
   maxLines: 8
-  position: top-left
+  position: bottom-left
   widthPx: 340
   maxWidthPx: 360
   topPx: 18
