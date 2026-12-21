@@ -52,8 +52,10 @@ void main() {
   vec3 V = normalize(uEye - vW);
   float rim = pow(1.0 - max(dot(n, V), 0.0), 2.2);
   float top = max(n.y, 0.0);
+  // 补光：主光只照朝南/朝上的面，朝北/朝西的面几乎全黑（撞毁车从西边看就是这样不见的）
+  float fill = max(dot(n, normalize(vec3(0.55, 0.18, -0.60))), 0.0);
 
-  vec3 col = uColor * (0.04 + 0.42 * diff + 0.22 * top);
+  vec3 col = uColor * (0.05 + 0.42 * diff + 0.22 * top + 0.16 * fill);
   col += vec3(0.12, 0.28, 0.55) * rim * 0.80;
   col += uColor * uGlow * 0.85;
 
