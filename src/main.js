@@ -48,6 +48,23 @@ import * as story from './ui/story.js';
 // —— 双模态环境声音显示 ——
 import * as sounds from './audio/soundEvents.js';
 import * as soundHud from './ui/soundHud.js';
+// —— 双模态声音辅助显示 v2（YAML 配置驱动；默认不启用，?sound=v2 切换）——
+import { mountSoundDisplay } from './sound/mount-sound-display.js';
+
+/**
+ * 双模态辅助显示层选择（两套共用事件源，但只初始化其中一套，避免重复 HUD）：
+ *   - 默认 v2：本项目的 YAML 配置驱动实现（Alt+1/2/3/4，带单元测试）
+ *   - ?sound=legacy：队友的 src/ui/soundHud.js（V/B/N/M，原有实现）
+ *
+ * 两套互不干扰；legacy 的代码保留，随时可以切回去对比。
+ */
+const USE_SOUND_V2 = (() => {
+  try {
+    return new URLSearchParams(location.search).get('sound') !== 'legacy';
+  } catch (_) {
+    return true;
+  }
+})();
 
 /** 全局上下文，方便调试时在控制台查看 */
 export const ctx = {
@@ -92,18 +109,22 @@ function boot() {
   braille.init();
 
   // 2.8) 双模态环境声音显示（默认关闭，可独立开关；V/B/N/M 切换）
-  soundHud.init();
+  //      v2（?sound=v2）时跳过 legacy 的初始化和事件接线，改由
+  //      mountSoundDisplay() 里的适配器消费同一批声音事件。两套 HUD 不会同时出现。
+  if (!USE_SOUND_V2) {
+    soundHud.init();
 
-  // 声音事件源：脚步（engine 发） / 喇叭（traffic 发） / 盲杖（CANE_PROBE）
-  bus.on('sound:footstep', (p) => {
-    try { sounds.footstepEvent(player.getState(), p && p.surface); } catch (_) {}
-  });
-  bus.on('sound:horn', (p) => {
-    try { sounds.hornEvent(player.getState(), p || {}); } catch (_) {}
-  });
-  bus.on(EVENTS.CANE_PROBE, () => {
-    try { sounds.caneEvent(player.getState()); } catch (_) {}
-  });
+    // 声音事件源：脚步（engine 发） / 喇叭（traffic 发） / 盲杖（CANE_PROBE）
+    bus.on('sound:footstep', (p) => {
+      try { sounds.footstepEvent(player.getState(), p && p.surface); } catch (_) {}
+    });
+    bus.on('sound:horn', (p) => {
+      try { sounds.hornEvent(player.getState(), p || {}); } catch (_) {}
+    });
+    bus.on(EVENTS.CANE_PROBE, () => {
+      try { sounds.caneEvent(player.getState()); } catch (_) {}
+    });
+  }
 
   // 撞到人：把人推回人行道，再播一句提示。
   // 不做扣血/结束——这一杖只是难听，不是失败。
@@ -180,6 +201,21 @@ function boot() {
 
     startLoop();
   });
+
+  // 7) 双模态声音辅助显示 v2：默认启用；?sound=legacy 时走 legacy。
+  //    与听觉主流程解耦，读配置失败也只是没有辅助层，不影响游戏启动。
+  //    默认全部关闭，Alt+1/2/3/4 打开字幕/声纹/振动/提示音。
+  if (USE_SOUND_V2) {
+    mountSoundDisplay({
+      onEvent: (event) => emit(EVENTS.SOUND_EVENT, event)
+    }).then((handle) => {
+      ctx.soundDisplay = handle;
+      if (typeof window !== 'undefined') window.__soundDisplay = handle;
+      console.info('[main] 声音辅助显示 v2 已就绪（默认关闭，Alt+1 字幕 / Alt+2 声纹）');
+    }).catch((err) => {
+      console.warn('[main] 声音辅助显示 v2 不可用（不影响游戏）：', err && err.message);
+    });
+  }
 }
 
 /**
@@ -356,11 +392,14 @@ function startLoop() {
       // 阅览室环境声：翻书、写字
       readingRoom.update(dt, p);
 
-      // 双模态声音显示：环境声源周期性采样（同学 / 车流 / 风 / 铃）
-      ambienceSampleTimer += dt;
-      if (ambienceSampleTimer >= 1.2) {
-        ambienceSampleTimer = 0;
-        sampleAmbientSounds(p);
+      // legacy 双模态声音显示：环境声源周期性采样（同学 / 车流 / 风 / 铃）
+      // v2 的环境声由 sound-event-adapter 在 PLAYER_MOVED 上自己采样
+      if (!USE_SOUND_V2) {
+        ambienceSampleTimer += dt;
+        if (ambienceSampleTimer >= 1.2) {
+          ambienceSampleTimer = 0;
+          sampleAmbientSounds(p);
+        }
       }
 
       // 路面也每帧同步一次，而不是只依赖 surface:changed 事件。

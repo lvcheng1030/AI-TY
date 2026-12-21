@@ -1,0 +1,121 @@
+{
+  "version": 1,
+  "geometry": {
+    "viewBox": 100,
+    "center": [50, 50],
+    "safeZoneRadius": 28,
+    "baseRadius": 32,
+    "maxRadius": 42,
+    "arcWidth": 1.2,
+    "doubleRingOffset": 2.4,
+    "envelopeRadiusOffset": 3.2,
+    "envelopeWidth": 9.0,
+    "envelopeHeight": 3.6,
+    "dotDash": "0.6 1.8",
+    "dotStrokeWidth": 1.5,
+    "labelRadiusOffset": 5.8,
+    "labelFontSize": 1.55,
+    "iconSize": 1.4
+  },
+  "distance": {
+    "near": 3,
+    "far": 18,
+    "nearScale": 1.0,
+    "farScale": 0.45,
+    "nearOpacity": 1.0,
+    "farOpacity": 0.35
+  },
+  "clustering": {
+    "maxItems": 12,
+    "angleToleranceDeg": 16
+  },
+  "suspected": {
+    "dashArray": "4 3",
+    "opacityMultiplier": 0.55
+  },
+  "labels": {
+    "blind": "盲道",
+    "suspected": "疑似"
+  },
+  "categories": {
+    "classmates": {
+      "color": "#9fb8d8",
+      "waveform": "cloud",
+      "arcSpanDeg": 80,
+      "opacity": 0.6,
+      "icon": "dots",
+      "label": "同学",
+      "samples": 22,
+      "amplitude": 0.35,
+      "lineWidth": 1.0
+    },
+    "car_horn": {
+      "color": "#ff5c5c",
+      "waveform": "spike",
+      "arcSpanDeg": 42,
+      "opacity": 0.95,
+      "icon": "triangle",
+      "label": "汽车",
+      "samples": 28,
+      "amplitude": 1.0,
+      "lineWidth": 1.3
+    },
+    "footstep_normal": {
+      "color": "#8ad4c2",
+      "waveform": "pulse",
+      "arcSpanDeg": 30,
+      "opacity": 0.75,
+      "icon": "dot",
+      "label": "脚步",
+      "samples": 18,
+      "amplitude": 0.4,
+      "lineWidth": 1.0
+    },
+    "footstep_blind": {
+      "color": "#ffd166",
+      "waveform": "tactile_spike",
+      "arcSpanDeg": 40,
+      "opacity": 0.95,
+      "icon": "diamond",
+      "label": "盲道",
+      "samples": 24,
+      "amplitude": 0.85,
+      "lineWidth": 1.3,
+      "doubleRing": true,
+      "dotTexture": true
+    },
+    "vehicle_traffic": {
+      "color": "#c9ccd4",
+      "waveform": "cloud",
+      "arcSpanDeg": 70,
+      "opacity": 0.5,
+      "icon": "dots",
+      "label": "车道",
+      "samples": 20,
+      "amplitude": 0.3,
+      "lineWidth": 0.9
+    },
+    "wind": {
+      "color": "#8fb3c9",
+      "waveform": "cloud",
+      "arcSpanDeg": 60,
+      "opacity": 0.4,
+      "icon": "dots",
+      "label": "风",
+      "samples": 16,
+      "amplitude": 0.25,
+      "lineWidth": 0.8
+    }
+  },
+  "default": {
+    "color": "#d0d4dc",
+    "waveform": "pulse",
+    "arcSpanDeg": 40,
+    "opacity": 0.7,
+    "icon": "dot",
+    "label": "",
+    "samples": 16,
+    "amplitude": 0.4,
+    "lineWidth": 1.0
+  }
+}

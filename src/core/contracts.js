@@ -80,7 +80,15 @@ export const EVENTS = Object.freeze({
   SESSION_START: 'session:start',
 
   /** AI 助手的主动提醒（非玩家请求） @type {Assist} */
-  ASSIST: 'assist'
+  ASSIST: 'assist',
+
+  /**
+   * 双模态声音辅助显示层使用的声音事件（Part A 字幕 / Part B 声纹）。
+   * 由 SoundEventBus 产出，本事件只是给原有总线的一个镜像，方便调试/外部订阅。
+   * 契约冻结说明：这里只是【新增】事件，未改动既有字段与含义。
+   * @type {Object} 见 src/core/sound-event-schema.js
+   */
+  SOUND_EVENT: 'sound:event'
 });
 
 /* ------------------------------------------------------------
