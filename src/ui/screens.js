@@ -68,6 +68,7 @@ const CAL_STEPS = [
 /** 路面材质的中文说法（播报用，不是游戏数据） */
 const SURFACE_LABELS = {
   [SURFACES.TACTILE]: '盲道',
+  [SURFACES.TACTILE_TURN]: '盲道提示砖',
   [SURFACES.CONCRETE]: '水泥地',
   [SURFACES.GRASS]: '草地'
 };

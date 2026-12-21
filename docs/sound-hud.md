@@ -49,7 +49,7 @@
 ```ts
 interface SoundEvent {
   eventId: string;          // 'se_1'…
-  category: string;         // crowd | traffic | horn | footstep | blindpath | cane | wind | bell | door | page_turn | writing
+  category: string;         // crowd | traffic | horn | footstep | blindpath | tactile_turn | cane | wind | bell | door | page_turn | writing
   subCategory: string;
   sourceName: string;       // 汽车 / 同学 / 盲道 / 人行道
   actionText: string;
@@ -143,7 +143,7 @@ interface SoundEvent {
 
 | 来源 | 事件 |
 |---|---|
-| 脚步（引擎 `playFootstep`） | `bus.emit('sound:footstep', { surface })` → `sounds.footstepEvent` |
+| 脚步（引擎 `playFootstep`） | `bus.emit('sound:footstep', { surface })` → `sounds.footstepEvent`；`surface=tactile_turn` 时类别为 `tactile_turn`（「盲道：提示砖」） |
 | 盲杖（`CANE_PROBE`） | `sounds.caneEvent(state)` |
 | 汽车喇叭（traffic） | `bus.emit('sound:horn', {x,z,long})` → `sounds.hornEvent` |
 | 环境声源（emitters） | main 每 1.2 秒采样：crowd→同学，traffic_low→车流，wind→风，bike_bell→铃 |

@@ -51,6 +51,12 @@
       "frequencyBand": "low-mid", "transientType": "short", "duration": 500,
       "intensity": 0.6, "confidence": 0.85
     },
+    "tactile_turn": {
+      "priority": 76, "ttlMs": 1200, "waveformProfile": "sharpPulse",
+      "frequencyBand": "high", "transientType": "short", "duration": 180,
+      "intensity": 0.85, "confidence": 0.95,
+      "isBlindPathFootstep": true
+    },
     "page_turn": {
       "priority": 36, "ttlMs": 1400, "waveformProfile": "cloud",
       "frequencyBand": "high", "transientType": "short", "duration": 550,
@@ -66,7 +72,7 @@
   "classifier": {
     "suspicionConfidence": 0.6,
     "blindPath": {
-      "surfaces": ["tactile"],
+      "surfaces": ["tactile", "tactile_turn"],
       "frequencyBand": "high",
       "transientType": "short"
     },
@@ -88,6 +94,7 @@
       "horn": ["汽车：鸣笛", "汽车：长按喇叭", "汽车：警示鸣笛"],
       "footstep": ["人行道：脚步声", "人行道：多人脚步"],
       "blindpath": ["盲道：脚步声", "盲道：导盲砖敲击", "【盲道】脚步声", "盲道：疑似脚步声"],
+      "tactile_turn": ["盲道：提示砖", "盲道：拐角提示砖", "【盲道】提示砖"],
       "cane": ["盲道：导盲砖敲击", "【盲道】盲杖敲击"],
       "wind": ["风：风声"],
       "bell": ["自行车：铃"],
@@ -111,6 +118,7 @@
       "horn": "#ff4a4a",
       "footstep": "#aebdd0",
       "blindpath": "#ffd166",
+      "tactile_turn": "#f5a65b",
       "cane": "#ffe08a",
       "wind": "#6f93c4",
       "bell": "#b79cff",

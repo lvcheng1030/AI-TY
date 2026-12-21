@@ -147,11 +147,12 @@ export const CONSECUTIVE_REJECT_LIMIT = 2;
  * 四、路面材质
  * ---------------------------------------------------------- */
 
-/** 三种材质，T1 需要为每种准备不同音色 */
+/** 路面材质，T1 需要为每种准备不同音色 */
 export const SURFACES = Object.freeze({
-  TACTILE: 'tactile',     // 盲道
-  CONCRETE: 'concrete',   // 水泥/砖
-  GRASS: 'grass'          // 草地/土
+  TACTILE: 'tactile',           // 盲道（条形引导砖，直行用）
+  TACTILE_TURN: 'tactile_turn', // 盲道拐角（圆点提示砖，提醒转弯）
+  CONCRETE: 'concrete',         // 水泥/砖
+  GRASS: 'grass'                // 草地/土
 });
 
 /* ------------------------------------------------------------

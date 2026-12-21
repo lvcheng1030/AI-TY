@@ -26,6 +26,8 @@ const missingSet = new Set();
 /** 各路面脚步的合成参数：盲道最脆、水泥中等、草地最闷 */
 const STEP_PROFILE = {
   [SURFACES.TACTILE]:  { freq: 2100, decay: 1100, noise: 0.30, body: 0.55, dur: 0.055 },
+  // 圆点提示砖：比条形砖更碎、更密，像脚底压过一排凸点 —— 两下短促的「嗒嗒」
+  [SURFACES.TACTILE_TURN]: { freq: 2800, decay: 1500, noise: 0.50, body: 0.42, dur: 0.085, taps: 2, tapGap: 0.026 },
   [SURFACES.CONCRETE]: { freq: 900,  decay: 680,  noise: 0.45, body: 0.60, dur: 0.085 },
   [SURFACES.GRASS]:    { freq: 420,  decay: 360,  noise: 0.70, body: 0.25, dur: 0.130 }
 };
@@ -163,8 +165,11 @@ export function scan() {
 /**
  * 取脚步音频。**始终返回有效 AudioBuffer** —— 全部现场合成。
  *
- * 三种路面的差异是作品的核心信息之一（踩到盲道要能听出来），
+ * 各种路面的差异是作品的核心信息之一（踩到盲道、踩到拐角提示砖都要能听出来），
  * 所以这一步不能依赖外部素材，否则一旦缺文件整个机制就失效。
+ *
+ * 条形引导砖 = 一声清脆的「嗒」；圆点提示砖 = 两声更短促的「嗒嗒」。
+ * 这个区分模拟的是脚底压过不同凸起（条 vs 圆点）的触感差异。
  *
  * @param {AudioContext} ctx
  * @param {string} surface 取自 SURFACES
@@ -184,8 +189,20 @@ export function getFootstepBuffer(ctx, surface) {
     const t = i / ctx.sampleRate;
     const env = Math.exp(-t * p.decay);
     const noise = (Math.random() * 2 - 1) * p.noise;
-    const body = Math.sin(2 * Math.PI * p.freq * t) * p.body;
-    d[i] = (noise + body) * env;
+
+    // taps > 1：同一只脚落在一排凸点上，压出几声连续的「嗒」
+    const taps = p.taps || 1;
+    const tapGap = p.tapGap || 0;
+    let body = 0;
+    for (let k = 0; k < taps; k++) {
+      const tk = t - k * tapGap;
+      if (tk < 0) continue;
+      body += Math.sin(2 * Math.PI * p.freq * tk) *
+              Math.exp(-tk * p.decay) *
+              (k === 0 ? 1 : 0.7);
+    }
+
+    d[i] = noise * env + body * p.body;
   }
 
   buffers.set(key, buf);

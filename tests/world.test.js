@@ -121,6 +121,52 @@ const TEST_SCENE = {
   ok('nearestSign：3 米内无牌子时返回 null', s2 === null, JSON.stringify(s2));
 }
 
+/* ---------------- 2.5 盲道拐角：圆点提示砖 ---------------- */
+
+{
+  scene.load({
+    id: 'turn-test',
+    title: '拐角测试',
+    duration: [1, 2],
+    start: { x: 0, z: 0, heading: 0 },
+    tiles: [{ type: 'tactile', points: [[0, 0], [0, 20], [-10, 20]], width: 1.2 }],
+    obstacles: [],
+    emitters: [],
+    signs: [],
+    tasks: []
+  });
+
+  ok('surfaceAt：盲道拐角 -> tactile_turn',
+     scene.surfaceAt({ x: 0, z: 20 }) === 'tactile_turn',
+     scene.surfaceAt({ x: 0, z: 20 }));
+
+  ok('surfaceAt：拐角前 0.3m 已是提示砖',
+     scene.surfaceAt({ x: 0, z: 19.7 }) === 'tactile_turn',
+     scene.surfaceAt({ x: 0, z: 19.7 }));
+
+  ok('surfaceAt：转过拐角 1.2m 后回到 tactile',
+     scene.surfaceAt({ x: -1.2, z: 20 }) === 'tactile',
+     scene.surfaceAt({ x: -1.2, z: 20 }));
+
+  ok('onTactile：站在提示砖上仍算在盲道里',
+     scene.onTactile({ x: 0, z: 20 }) === true);
+
+  // 共线的折点不是拐角，不能误判成提示砖
+  scene.load({
+    id: 'straight-test',
+    title: '共线折点测试',
+    duration: [1, 2],
+    start: { x: 0, z: 0, heading: 0 },
+    tiles: [{ type: 'tactile', points: [[0, 0], [0, 10], [0, 20]], width: 1.2 }],
+    obstacles: [], emitters: [], signs: [], tasks: []
+  });
+  ok('surfaceAt：共线折点不误判成提示砖',
+     scene.surfaceAt({ x: 0, z: 10 }) === 'tactile',
+     scene.surfaceAt({ x: 0, z: 10 }));
+
+  scene.reset();
+}
+
 /* ---------------- 3. 碰撞 ---------------- */
 
 {
