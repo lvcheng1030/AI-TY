@@ -1211,7 +1211,7 @@ function announceProbe(p) {
 
 const TEMPLATE = `
 <section class="t6-screen" data-screen="start" aria-labelledby="t6-title-start">
-  <h1 id="t6-title-start" tabindex="-1">盲盒校园：暗夜探险</h1>
+  <h1 id="t6-title-start" tabindex="-1">循声而至</h1>
 
   <div class="t6-step" data-step="0">
     <p class="t6-lead">屏幕一直是黑的。这不是故障 —— 你只有耳朵，和一张嘴。</p>
