@@ -91,3 +91,18 @@ python -m http.server 8000
 在测试台里勾选 Part B，点「同学喧嚣 / 汽车鸣笛 / 普通脚步 / 盲道脚步 / 疑似盲道 / 四类同时出现」。
 
 相关测试：`tests/soundprint-renderer.test.js`、`tests/dual-mode.test.js`。
+
+---
+
+## 9. 盲道声纹的方向（2026-12-21，v2 默认声层）
+
+默认 v2 声层里，盲道脚步（`category: footstep_blind`、`isBlindPathFootstep: true`，含 `tactile_turn` 提示砖）的
+声纹方向不再固定指正前，而是顺着盲道走向：
+
+- `src/sound/sound-event-adapter.js` 的 `tactileDirectionInfo(player, scene)` / `tactileDirectionAngle(player, scene)`：
+  只取玩家所在盲道带内的线段（拐角处取与朝向最同向的一条臂），换算为相对玩家朝向的方位角（±90° 内）；
+  发布时写入 `directionAngle`，并把 `sourcePosition` 放到盲道前方 0.5m；不在盲道上 / 无数据时回退 0；
+- **反应速度**：适配器在 `player:moved` 每帧调用 `refreshActiveBlindDirections(p)`，
+  对活跃中的盲道脚步事件同步更新 `directionAngle / directionLabel / directionArrow / sourcePosition`；
+  原地转身时声纹下一帧就跟上，无需等下一步脚步（此前最多滞后 1.1 秒）；离开盲道时回退正前；
+- 拐杖事件（`subCategory: 'cane'`）保留探测方位（左/前/右），不覆盖。

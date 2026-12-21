@@ -387,6 +387,9 @@ function startLoop() {
       const p = player.getState();
       audio.setListener({ x: p.x, z: p.z, heading: p.heading });
 
+      // 盲道声纹的方向每帧对齐盲道走向：玩家转身时不必等下一步脚步声。
+      sounds.refreshBlindDirections(p);
+
       // 随机车辆：推进位置、更新定位声源、必要时按喇叭/判定撞人
       // 隐藏关卡进行中不再刷车
       if (!horror.isActive()) traffic.update(dt, p);

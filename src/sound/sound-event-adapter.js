@@ -26,7 +26,7 @@ import { EVENTS } from '../core/contracts.js';
 import {
   angleDiff, bearingTo, dist, distToSegment, headingToVec, vecToHeading
 } from '../core/vec.js';
-import { normalizeAngle } from '../core/sound-event-schema.js';
+import { directionFromAngle, normalizeAngle } from '../core/sound-event-schema.js';
 import * as defaultPlayer from '../world/player.js';
 import * as defaultScene from '../world/scene.js';
 import { BlindPathClassifier } from '../core/blind-path-classifier.js';
@@ -239,6 +239,74 @@ export function createSoundEventAdapter(options = {}) {
     try { return sceneModule.getCurrent(); } catch (_) { return null; }
   }
 
+  /**
+   * 每帧刷新活跃的盲道脚步方向（v2 声层）。
+   *
+   * 玩家原地转身时不必等下一步脚步声：PLAYER_MOVED 每帧都会来，
+   * 这里按当前位置/朝向重算盲道切线，同步 directionAngle / 方向桶 / sourcePosition。
+   * 拐杖事件（subCategory: 'cane'）保留探测方位（左/前/右），不覆盖。
+   * 离开盲道 / 无数据时按边界回退正前 0（与发布时一致）。
+   */
+  function refreshActiveBlindDirections(p) {
+    if (!p || !soundBus || typeof soundBus.getActive !== 'function') return 0;
+    const list = soundBus.getActive();
+    if (!list || list.length === 0) return 0;
+
+    let hasBlind = false;
+    for (const ev of list) {
+      if (ev.isBlindPathFootstep && ev.subCategory !== 'cane') { hasBlind = true; break; }
+    }
+    if (!hasBlind) return 0;
+
+    const info = tactileDirectionInfo(p, safeScene());
+    const angle = info ? info.angle : 0;
+    const dir = directionFromAngle(angle, soundMap.direction || {});
+    const sourcePosition = info
+      ? {
+          x: Number(p.x) + info.tangent.x * FOOTSTEP_DISTANCE,
+          z: Number(p.z) + info.tangent.z * FOOTSTEP_DISTANCE
+        }
+      : { x: p.x, z: p.z };
+
+    let changed = 0;
+    for (const ev of list) {
+      if (!ev.isBlindPathFootstep || ev.subCategory === 'cane') continue;
+      const sameSource = ev.sourcePosition
+        && Math.abs(Number(ev.sourcePosition.x) - sourcePosition.x) < 1e-9
+        && Math.abs(Number(ev.sourcePosition.z) - sourcePosition.z) < 1e-9;
+      if (ev.directionAngle === angle
+          && ev.directionLabel === dir.label
+          && ev.directionArrow === dir.arrow
+          && sameSource) continue;
+
+      // 方向桶变了的话，把去重键也迁到新方向；否则下一次同向脚步会被当成新事件。
+      const dedup = soundBus.deduplicator;
+      const canDedup = dedup && typeof dedup.keyOf === 'function'
+        && typeof dedup.record === 'function';
+      let keyBefore = null;
+      if (canDedup) {
+        try { keyBefore = dedup.keyOf(ev); } catch (_) { keyBefore = null; }
+      }
+
+      ev.directionAngle = angle;
+      ev.directionLabel = dir.label;
+      ev.directionArrow = dir.arrow;
+      ev.sourcePosition = sourcePosition;
+
+      if (keyBefore !== null) {
+        try {
+          const keyAfter = dedup.keyOf(ev);
+          if (keyAfter !== keyBefore) {
+            const stamp = typeof soundBus.now === 'function' ? soundBus.now() : now();
+            dedup.record(keyAfter, ev.eventId, stamp);
+          }
+        } catch (_) { /* 去重键迁移失败不影响方向刷新 */ }
+      }
+      changed++;
+    }
+    return changed;
+  }
+
   function clampNumber(value, min, max) {
     const n = Number(value);
     return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : min;
@@ -306,6 +374,9 @@ export function createSoundEventAdapter(options = {}) {
     }
 
     tickEmitters(p, nowMs);
+
+    // 盲道声纹方向每帧对齐盲道走向（原地转身时下一帧跟上）
+    refreshActiveBlindDirections(p);
   }
 
   /** engine.js 每次真正播放一步时发出 → 直接映射成盲道/普通脚步事件 */
@@ -456,6 +527,10 @@ export function createSoundEventAdapter(options = {}) {
 
   return {
     get active() { return active; },
+    /** 供外部（测试/装配层）手动刷新盲道声纹方向 */
+    refreshBlindDirections(p) {
+      return refreshActiveBlindDirections(p || safePlayer());
+    },
     dispose() {
       for (const off of offs) {
         try { off(); } catch (_) { /* ignore */ }

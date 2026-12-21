@@ -13,7 +13,8 @@
  * 所有阈值/映射/颜色/TTL/优先级都在 content/sound-config.json 里。
  */
 
-import { bearingTo } from '../core/vec.js';
+import { bearingTo, distToSegment, vecToHeading, angleDiff } from '../core/vec.js';
+import * as scene from '../world/scene.js';
 
 /* ------------------------- 配置 ------------------------- */
 
@@ -407,6 +408,63 @@ function frac(x) { return x - Math.floor(x); }
 
 /* ------------------------- 常用事件构造器 ------------------------- */
 
+/**
+ * 盲道声纹的方向：取离玩家最近的一段盲道，把它的走向换算成相对玩家朝向的角度。
+ * 盲道是一条可以双向行走的带，所以把走向折回前向半平面（-90°..90°）。
+ */
+export function blindPathAngle(playerState) {
+  if (!playerState) return 0;
+  const cur = scene.getCurrent();
+  if (!cur || !Array.isArray(cur.tactilePaths) || cur.tactilePaths.length === 0) return 0;
+
+  let best = null;
+  for (const path of cur.tactilePaths) {
+    const pts = path.points || [];
+    for (let i = 0; i < pts.length - 1; i++) {
+      const a = pts[i];
+      const b = pts[i + 1];
+      const d = distToSegment(playerState, a, b).distance;
+      if (!best || d < best.distance) best = { distance: d, a, b };
+    }
+  }
+  if (!best) return 0;
+
+  const dx = best.b.x - best.a.x;
+  const dz = best.b.z - best.a.z;
+  if (Math.hypot(dx, dz) < 1e-6) return 0;
+
+  let rel = angleDiff(vecToHeading({ x: dx, z: dz }), playerState.heading || 0);
+  if (rel > 90) rel -= 180;
+  else if (rel < -90) rel += 180;
+  return Math.round(rel * 100) / 100;
+}
+
+/** 每帧刷新活跃的盲道声纹方向（legacy 声层用） */
+export function refreshBlindDirections(playerState) {
+  if (!playerState) return 0;
+
+  let hasBlind = false;
+  for (const ev of active.values()) {
+    if (ev.isBlindPathFootstep || ev.category === 'cane') { hasBlind = true; break; }
+  }
+  if (!hasBlind) return 0;
+
+  const angle = blindPathAngle(playerState);
+  const onPath = !!(scene.getCurrent() && scene.onTactile(playerState));
+  let changed = 0;
+
+  for (const ev of active.values()) {
+    let next = null;
+    if (ev.category === 'cane') next = onPath ? angle : 0;
+    else if (ev.isBlindPathFootstep) next = angle;
+    if (next !== null && ev.directionAngle !== next) {
+      ev.directionAngle = next;
+      changed++;
+    }
+  }
+  return changed;
+}
+
 export function footstepEvent(playerState, surfaceType) {
   const cls = classifyFootstep(surfaceType);
   const isBlind = cls.isBlindPathFootstep;
@@ -420,7 +478,8 @@ export function footstepEvent(playerState, surfaceType) {
     subCategory: cat === 'tactile_turn' ? 'turn' : (isBlind ? (cls.suspected ? 'suspected' : 'step') : 'step'),
     sourceName: cat === 'tactile_turn' ? '盲道提示砖' : (isBlind ? '盲道' : '人行道'),
     actionText: '脚步声',
-    directionAngle: 0,
+    // 普通脚步在脚下（不表达方向）；盲道 / 提示砖的方向 = 盲道本身的走向
+    directionAngle: isBlind ? blindPathAngle(playerState) : 0,
     distance: 0,
     intensity: isBlind ? 0.8 : 0.35,
     confidence: cls.confidence,
@@ -435,12 +494,14 @@ export function footstepEvent(playerState, surfaceType) {
 }
 
 export function caneEvent(playerState) {
+  const onPath = !!(playerState && (playerState.surface === 'tactile' || scene.onTactile(playerState)));
   return publish({
     category: 'cane',
     subCategory: 'cane-tap',
     sourceName: '盲道',
     actionText: '盲杖敲击',
-    directionAngle: 0,
+    // 站在盲道上敲杖时，声纹顺着盲道走向；不在盲道上就指正前
+    directionAngle: onPath ? blindPathAngle(playerState) : 0,
     distance: 0,
     intensity: 0.85,
     confidence: 0.95,
@@ -517,6 +578,6 @@ export default {
   loadConfig, setConfig, getConfig,
   publish, tick, getActive, getRemaining, subscribe, clear,
   classifyFootstep, subtitleText, formatSubtitle, envelopeFor,
-  directionLabel, bearingDeg,
+  directionLabel, bearingDeg, blindPathAngle, refreshBlindDirections,
   footstepEvent, caneEvent, hornEvent, emitterEvent
 };
