@@ -46,12 +46,12 @@ npx --yes serve . -l 8000
 
 | 实现 | 代码 | 启用方式 | 开关 | 说明 |
 | --- | --- | --- | --- | --- |
-| **legacy（默认）** | `src/ui/soundHud.js` + `src/audio/soundEvents.js` + `content/sound-config.json` | 直接打开游戏 | `V` / `B` / `N` / `M` | 小组 `main` 原有实现，有右上角控制面板 |
-| **v2（本次）** | `src/core/` + `src/part-a-subtitles/` + `src/part-b-soundprint/` + `src/sound/` + `src/config/` | 地址后加 `?sound=v2` | `Alt`+`1/2/3/4` | YAML 配置驱动、带 32 个 Node 单测与 CI、右上角控制面板 |
+| **v2（默认）** | `src/core/` + `src/part-a-subtitles/` + `src/part-b-soundprint/` + `src/sound/` + `src/config/` | 直接打开游戏 | `Alt`+`1/2/3/4` | YAML 配置驱动、带 32 个 Node 单测与 CI、右上角控制面板 |
+| **legacy** | `src/ui/soundHud.js` + `src/audio/soundEvents.js` + `content/sound-config.json` | 地址后加 `?sound=legacy` | `V` / `B` / `N` / `M` | 小组 `main` 原有实现，保留可切换回对比 |
 
 > 下文架构、规范文档与「新增声音类别」教程描述的是 **v2**；legacy 的说明在
 > [docs/sound-hud.md](docs/sound-hud.md)。两套不会同时挂载，所以不会重复显示。
-> 默认保留 legacy 是为了让小组现有流程零回归；需要把 v2 设为默认的话改一行开关即可。
+> 默认用 v2；`?sound=legacy` 可切回原有实现。
 
 | 层 | 像什么 | 打开方式 |
 | --- | --- | --- |
@@ -100,8 +100,8 @@ Part A 与 Part B 只共享 `SoundEventBus`，互不 import；开哪个、开不
 
 ```bash
 python -m http.server 8000
-# 游戏: http://localhost:8000
-# v2 声层: http://localhost:8000/?sound=v2
+# 游戏（v2 声层）: http://localhost:8000
+# legacy 声层: http://localhost:8000/?sound=legacy
 # 手动验证台: http://localhost:8000/tests/dual-mode-lab.html
 
 npm test               # 只用 Node 内置 test runner，无需 npm install
@@ -145,10 +145,10 @@ npm run test:coverage  # 带覆盖率
 
 ### 已知边界（如实记录）
 
-- **两套实现共存方式是"切换"而不是"叠加"**：`main.js` 用 `?sound=v2` 判断只初始化一套；
+- **两套实现共存方式是"切换"而不是"叠加"**：`main.js` 用 `?sound=legacy` 判断只初始化一套；
   v2 会消费 `engine.js` 的 `sound:footstep` 与 `traffic.js` 的 `sound:horn` 事件，
   所以游戏里真实响起的脚步/喇叭会同步出现在 v2 字幕与声纹里，不会出现"有提示没声音"。
-  如果你的浏览器地址里没有 `?sound=v2`，看到的仍是 legacy（标题和快捷键也不同）。
+  默认看到的是 v2；加 `?sound=legacy` 看到的才是 legacy（快捷键/配置/存储键不同）。
 - **实时游戏流程里不会自然出现「疑似」**：玩家路面由 `player.js` 直接给出（tactile / concrete / grass），
   分类器按路面即可确认；「疑似」只在路面未知（例如未来的纯音频识别）时出现，测试台里可手动验证。
 - Part A 的 `aria-live` 设为 `off`：它面向视觉辅助，屏幕阅读器播报仍走原来的 `ui/a11y.js`，

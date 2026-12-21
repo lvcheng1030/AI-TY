@@ -1,7 +1,7 @@
 # Part B · 方向声纹 / 声波 HUD（三角洲行动风格）
 
 > 对应需求：Part B。360° 方向环 / 指向弧、声纹包络、距离衰减、多声源聚类；
-> 不遮挡中心视野；默认关闭，可用 `Alt+2` 打开（v2 需在地址后加 `?sound=v2`；默认是 legacy 的 `src/ui/soundHud.js`）。
+> 不遮挡中心视野；默认关闭，可用 `Alt+2` 打开（v2 默认启用；`?sound=legacy` 才切回 `src/ui/soundHud.js`）。
 
 ## 1. 形态与安全区
 

@@ -1,7 +1,7 @@
 # Part A · 声音字幕列表（Minecraft 风格）
 
 > 对应需求：Part A。竖排滚动窄框，`声源：动作`，`<` `>` 方向箭头，淡出/合并防刷屏。
-> 默认关闭，可用 `Alt+1` 或 `AccessibilityLayer` 打开（v2 需在地址后加 `?sound=v2`；默认是 legacy 的 `src/ui/soundHud.js`）。
+> 默认关闭，可用 `Alt+1` 或 `AccessibilityLayer` 打开（v2 默认启用；`?sound=legacy` 才切回 `src/ui/soundHud.js`）。
 
 > 在游戏里 v2 的字幕由真实事件驱动：`engine.js` 的 `sound:footstep` →
 > `sound-event-adapter` → `SoundEventBus`；`traffic.js` 的 `sound:horn` → 汽车喇叭事件。

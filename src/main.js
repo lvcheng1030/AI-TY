@@ -51,17 +51,16 @@ import { mountSoundDisplay } from './sound/mount-sound-display.js';
 
 /**
  * 双模态辅助显示层选择（两套共用事件源，但只初始化其中一套，避免重复 HUD）：
- *   - 默认 legacy：队友的 src/ui/soundHud.js（V/B/N/M，已集成喇叭/环境声）
- *   - ?sound=v2 ：本项目的 YAML 配置驱动实现（Alt+1/2/3/4，带单元测试）
+ *   - 默认 v2：本项目的 YAML 配置驱动实现（Alt+1/2/3/4，带单元测试）
+ *   - ?sound=legacy：队友的 src/ui/soundHud.js（V/B/N/M，原有实现）
  *
- * 为什么不默认 v2：小组 main 已经使用 legacy，先保证现有流程零回归；
- * 需要对比/演示时在地址后加 ?sound=v2 即可，两套互不干扰。
+ * 两套互不干扰；legacy 的代码保留，随时可以切回去对比。
  */
 const USE_SOUND_V2 = (() => {
   try {
-    return new URLSearchParams(location.search).get('sound') === 'v2';
+    return new URLSearchParams(location.search).get('sound') !== 'legacy';
   } catch (_) {
-    return false;
+    return true;
   }
 })();
 
@@ -198,7 +197,7 @@ function boot() {
     startLoop();
   });
 
-  // 7) 双模态声音辅助显示 v2（可选实验层）：?sound=v2 时启用，默认走 legacy。
+  // 7) 双模态声音辅助显示 v2：默认启用；?sound=legacy 时走 legacy。
   //    与听觉主流程解耦，读配置失败也只是没有辅助层，不影响游戏启动。
   //    默认全部关闭，Alt+1/2/3/4 打开字幕/声纹/振动/提示音。
   if (USE_SOUND_V2) {
