@@ -43,6 +43,10 @@ import * as readingRoom from './world/readingRoom.js';
 import * as horror from './game/horror.js';
 // —— 盲文关卡 ——
 import * as braille from './game/braille.js';
+// —— 盲文对照表（H 键；主关卡盲文告示牌答题时自己对照用）——
+import * as brailleChart from './ui/braille-chart.js';
+// —— 主关卡告示牌：盲文点阵 + 3 选 1 答题 ——
+import * as brailleSigns from './game/braille-signs.js';
 // —— 语音指令回应层（5 条原先是哑的指令）——
 import * as responder from './game/responder.js';
 // —— 321 剧情字幕 ——
@@ -107,8 +111,15 @@ function boot() {
   // 2.6) 隐藏剧情：在路灯附近敲杖会听到西边草地里异常的声音
   horror.init();
 
+  // 2.65) 盲文对照表（H 键开关）：必须在 braille / brailleSigns 之前注册 keydown，
+  //       这样对照表打开时按键先被它截住，不会在浮层下面误答题或误触 E 键面板。
+  brailleChart.init();
+
   // 2.7) 盲文关卡（场景带 braille 字段时生效）
   braille.init();
+
+  // 2.71) 主关卡告示牌盲文答题（sign 带 braille 字段时生效；与 321 关的 E 键面板互不干扰）
+  brailleSigns.init();
 
   // 2.75) 语音指令回应层：接上「我在哪 / 走快点 / 走慢点 / 看看前面 / 再说一遍」
   responder.init();

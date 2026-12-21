@@ -24,6 +24,7 @@ import { bus, emit } from '../core/bus.js';
 import { EVENTS, INTENTS } from '../core/contracts.js';
 import * as scene from '../world/scene.js';
 import * as session from './session.js';
+import { isBrailleSign } from './braille-signs-logic.js';
 
 /** reach 未写 radius 时的默认半径（米） */
 const DEFAULT_RADIUS = 3;
@@ -192,6 +193,14 @@ function onIntent(intent) {
   const sign = scene.nearestSign(lastPos, READ_RADIUS);
   if (!sign) return;
 
+  // 盲文告示牌：不能念中文（那等于直接把答案念出来），也不立刻完成任务。
+  // 交给 braille-signs 打开「盲文点阵 + 3 选 1」面板；
+  // 玩家选对之后，面板会调 completeReadSign(signId) 来完成对应 read 任务。
+  if (isBrailleSign(sign)) {
+    emit(EVENTS.SIGN_BRAILLE, { signId: sign.id });
+    return;
+  }
+
   // 玩家说「帮我读一下牌子」，要的是**牌子上的内容**，不是「你读完了」。
   // 所以这里念 sign.line（L_SIGN_xx），而不是任务的完成台词。
   //
@@ -266,6 +275,27 @@ export function getAvoidPhase(taskId) {
   return avoidPhase.get(taskId) || 'idle';
 }
 
+/**
+ * 盲文告示牌答对后，由答题面板调用：完成该牌对应的 read 任务。
+ *
+ * 只认「type === 'read' 且 signId 匹配且尚未完成」的任务 ——
+ * 没有对应任务的牌子（例如 scene1 的 sign_guide / sign_corner）静默返回 0，
+ * 不动 doneIds，也不凭空造任务。重复调用安全：已完成的任务不会再次发 task:done。
+ *
+ * @param {string} signId
+ * @returns {number} 本次完成的任务数（0 或 1）
+ */
+export function completeReadSign(signId) {
+  if (!signId) return 0;
+  let completed = 0;
+  for (const task of taskList) {
+    if (task.type !== 'read' || task.signId !== signId || doneIds.has(task.id)) continue;
+    complete(task);
+    completed += 1;
+  }
+  return completed;
+}
+
 /** 取消订阅（测试与热重载用；正常一局结束不需要） */
 export function dispose() {
   for (const off of offBus.splice(0)) off();
@@ -274,5 +304,5 @@ export function dispose() {
 
 export default {
   init, reset, getProgress, stats, isDone, getAvoidPhase, dispose,
-  checkTask, nextAvoidPhase, distanceToRect
+  checkTask, nextAvoidPhase, distanceToRect, completeReadSign
 };

@@ -49,6 +49,14 @@ export const EVENTS = Object.freeze({
   /** 离开告示牌范围 @type {{signId:string}} */
   SIGN_LEFT: 'sign:left',
 
+  /**
+   * 读到一块带盲文的告示牌：请求打开「盲文点阵 + 3 选 1」答题面板。
+   * 由 tasks.js 在 READ_SIGN 命中带 braille 的 sign 时发出（此时不再念中文，
+   * 也不立即完成任务；答对后由面板调 tasks.completeReadSign(signId)）。
+   * @type {SignBraille}
+   */
+  SIGN_BRAILLE: 'sign:braille',
+
   /** 语音识别解析出的意图 @type {Intent} */
   INTENT: 'intent',
 
@@ -344,6 +352,15 @@ export function distanceToBand(distance) {
  * @property {[number,number]} pos
  * @property {number} [facing]  牌面朝向（度），可省略
  * @property {string} line      台词 id
+ * @property {string} [braille] 拼音/字母（大写，空格分词，可含数字）的盲文原文。
+ *                              有该字段的牌子走盲文点阵 + 3 选 1 答题，不直接念中文。
+ * @property {string} [answer]  该牌子的中文原意（答题正确项）。
+ * @property {string|string[]} [wrong] 可选的干扰项；缺省时用其余牌子的 answer 自动生成。
+ */
+
+/**
+ * @typedef {Object} SignBraille
+ * @property {string} signId 命中的告示牌 id（带 braille 字段）
  */
 
 /**

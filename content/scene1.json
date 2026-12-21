@@ -23,9 +23,30 @@
     { "id": "wind_grass", "pos": [-5.5, -15], "audio": "wind", "loop": true, "gain": 0.3 }
   ],
   "signs": [
-    { "id": "sign_guide", "pos": [1.0, -2.5], "facing": 270, "line": "L_SIGN_02" },
-    { "id": "sign_bikes", "pos": [1.1, -5.6], "facing": 270, "line": "L_SIGN_03" },
-    { "id": "sign_corner", "pos": [-0.75, -22], "facing": 180, "line": "L_SIGN_01" }
+    {
+      "id": "sign_guide",
+      "pos": [1.0, -2.5],
+      "facing": 270,
+      "line": "L_SIGN_02",
+      "braille": "WU ZHANG AI TONG DAO QIAN FANG 50 M",
+      "answer": "无障碍通道，前方五十米"
+    },
+    {
+      "id": "sign_bikes",
+      "pos": [1.1, -5.6],
+      "facing": 270,
+      "line": "L_SIGN_03",
+      "braille": "GONG XIANG DAN CHE QING TING FANG ZAI XIAN NEI",
+      "answer": "共享单车请停放在线内"
+    },
+    {
+      "id": "sign_corner",
+      "pos": [-0.75, -22],
+      "facing": 180,
+      "line": "L_SIGN_01",
+      "braille": "CI CHU WEI MANG DAO QING WU ZHAN YONG",
+      "answer": "此处为盲道，请勿占用"
+    }
   ],
   "tasks": [
     { "id": "bypass_bikes", "type": "avoid", "obstacleId": "bikes", "line": "L_TASK_AVOID" },
