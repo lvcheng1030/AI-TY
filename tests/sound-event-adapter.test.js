@@ -331,3 +331,118 @@ test('疑似盲道脚步：同样沿盲道方向；不在盲道上仍回退 0', 
   assert.equal(off.directionAngle, 0, '疑似但不在盲道上时回退正前');
   offCtx.adapter.dispose();
 });
+
+test('每帧刷新：原地转身时活跃盲道声纹方向/方向桶同步跟上，不覆盖拐杖方位', () => {
+  const ctx = setup();
+  ctx.sceneState.tactilePaths = [{
+    points: [{ x: 0, z: 0 }, { x: 0, z: -10 }], width: 1.2
+  }];
+  Object.assign(ctx.playerState, { x: 0, z: -5, heading: 0, surface: 'tactile', speed: 0 });
+  ctx.coreBus.emit(EVENTS.SESSION_START, { sceneId: 'refresh' });
+  ctx.coreBus.emit('sound:footstep', { surface: 'tactile' });
+
+  let blind = ctx.soundBus.getActive(ctx.now()).find((e) => e.category === 'footstep_blind');
+  assert.ok(blind);
+  assertAngle(blind.directionAngle, 0, '初始朝北');
+  assert.equal(blind.directionLabel, 'C');
+  assert.equal(blind.directionArrow, '^');
+
+  // 没有新的脚步声，只原地转身朝东：下一帧 PLAYER_MOVED 就把声纹方向扳到 -90°
+  Object.assign(ctx.playerState, { heading: 90 });
+  ctx.coreBus.emit(EVENTS.PLAYER_MOVED, { ...ctx.playerState });
+  blind = ctx.soundBus.getActive(ctx.now()).find((e) => e.category === 'footstep_blind');
+  assert.ok(blind);
+  assertAngle(blind.directionAngle, -90, '原地转身后下一帧对齐北向盲道（在左侧）');
+  assert.equal(blind.directionLabel, 'L');
+  assert.equal(blind.directionArrow, '<');
+  assert.ok(Math.abs(blind.sourcePosition.x - 0) < 1e-9);
+  assert.ok(Math.abs(blind.sourcePosition.z - (-5.5)) < 1e-9, 'sourcePosition 仍在盲道前方 0.5m');
+
+  // 转身后的新脚步仍应合并进同一条盲道事件（方向桶迁移），而不是多出一条重复声纹
+  ctx.coreBus.emit('sound:footstep', { surface: 'tactile' });
+  let blinds = ctx.soundBus.getActive(ctx.now()).filter((e) => e.category === 'footstep_blind');
+  assert.equal(blinds.length, 1, '转身刷新后同向脚步应继续合并');
+  assertAngle(blinds[0].directionAngle, -90, '合并后的方向仍是盲道走向');
+
+  // 拐杖探测方位（左 -45°）不被盲道走向覆盖
+  ctx.coreBus.emit(EVENTS.CANE_PROBE, { surface: 'tactile', bearing: 'left', distance: 1.5 });
+  let cane = ctx.soundBus.getActive(ctx.now()).find((e) => e.subCategory === 'cane');
+  assert.ok(cane);
+  assert.equal(cane.directionAngle, -45);
+
+  // 转回朝南：切线折回朝南的一端 → 正前 0°；拐杖保持 -45°
+  Object.assign(ctx.playerState, { heading: 180 });
+  assert.ok(ctx.adapter.refreshBlindDirections() >= 1, '手动刷新应返回被更新的事件数');
+  blind = ctx.soundBus.getActive(ctx.now()).find(
+    (e) => e.category === 'footstep_blind' && e.subCategory !== 'cane'
+  );
+  cane = ctx.soundBus.getActive(ctx.now()).find((e) => e.subCategory === 'cane');
+  assertAngle(blind.directionAngle, 0, '面朝南时取反向切线 → 正前');
+  assert.equal(blind.directionArrow, '^');
+  assert.equal(cane.directionAngle, -45, '拐杖事件的探测方位不被刷新覆盖');
+
+  // 走出盲道带（距中心线 2m > 半宽 0.6m）：活跃声纹回退正前，sourcePosition 回到脚下
+  Object.assign(ctx.playerState, { x: 2, z: -5, heading: 90 });
+  assert.ok(ctx.adapter.refreshBlindDirections() >= 1);
+  blind = ctx.soundBus.getActive(ctx.now()).find(
+    (e) => e.category === 'footstep_blind' && e.subCategory !== 'cane'
+  );
+  assert.equal(blind.directionAngle, 0, '离开盲道后刷新回退正前');
+  assert.equal(blind.directionLabel, 'C');
+  assert.equal(blind.directionArrow, '^');
+  assert.deepEqual(blind.sourcePosition, { x: 2, z: -5 });
+  assert.equal(ctx.adapter.refreshBlindDirections(), 0, '状态没变时刷新返回 0');
+  cane = ctx.soundBus.getActive(ctx.now()).find((e) => e.subCategory === 'cane');
+  assert.equal(cane.directionAngle, -45, '拐杖事件仍不被覆盖');
+  ctx.adapter.dispose();
+
+  // 没有事件 / 不在单局中：刷新安全返回 0
+  const empty = setup();
+  assert.equal(empty.adapter.refreshBlindDirections(), 0);
+  assert.equal(empty.adapter.refreshBlindDirections(null), 0);
+  empty.adapter.dispose();
+});
+
+test('每帧刷新：提示砖（tactile_turn）与疑似盲道事件也跟随盲道方向', () => {
+  const suspectedClassifier = {
+    classify: () => ({
+      isBlindPathFootstep: true,
+      blindPathStatus: 'suspected',
+      confidence: 0.66
+    })
+  };
+  const ctx = setup({ classifier: suspectedClassifier });
+  ctx.sceneState.tactilePaths = [L_TACTILE_PATH];
+  Object.assign(ctx.playerState, { x: 9, z: -10, heading: 0, surface: 'unknown', speed: 0 });
+  ctx.coreBus.emit(EVENTS.SESSION_START, { sceneId: 'refresh2' });
+  ctx.coreBus.emit('sound:footstep', { surface: 'unknown' });
+  let ev = ctx.soundBus.getActive(ctx.now()).find((e) => e.category === 'footstep_blind');
+  assert.ok(ev);
+  assert.equal(ev.blindPathStatus, 'suspected');
+  assertAngle(ev.directionAngle, 90, '疑似盲道：面向北，东向盲道在右');
+
+  // 原地转身朝东 → 疑似事件也一帧对齐
+  Object.assign(ctx.playerState, { heading: 90 });
+  ctx.coreBus.emit(EVENTS.PLAYER_MOVED, { ...ctx.playerState });
+  ev = ctx.soundBus.getActive(ctx.now()).find((e) => e.category === 'footstep_blind');
+  assertAngle(ev.directionAngle, 0, '疑似盲道转身后沿东向盲道');
+  assert.equal(ev.directionArrow, '^');
+
+  // 提示砖（tactile_turn）：拐角处朝东北 60° → 沿出弯东向切线 +30°；转身朝北后回到 0°
+  const turnCtx = setup();
+  turnCtx.sceneState.tactilePaths = [L_TACTILE_PATH];
+  Object.assign(turnCtx.playerState, { x: 0, z: -10, heading: 60 });
+  turnCtx.coreBus.emit(EVENTS.SESSION_START, { sceneId: 'refresh3' });
+  turnCtx.coreBus.emit('sound:footstep', { surface: 'tactile_turn' });
+  let turn = turnCtx.soundBus.getActive(turnCtx.now()).find((e) => e.subCategory === 'turn');
+  assert.ok(turn);
+  assertAngle(turn.directionAngle, 30, '提示砖初始：沿出弯切线 +30°');
+  Object.assign(turnCtx.playerState, { heading: 0 });
+  turnCtx.coreBus.emit(EVENTS.PLAYER_MOVED, { ...turnCtx.playerState });
+  turn = turnCtx.soundBus.getActive(turnCtx.now()).find((e) => e.subCategory === 'turn');
+  assertAngle(turn.directionAngle, 0, '提示砖转身朝北后沿入弯切线 0°');
+  assert.ok(Math.abs(turn.sourcePosition.x - 0) < 1e-9);
+  assert.ok(Math.abs(turn.sourcePosition.z - (-10.5)) < 1e-9, '提示砖 sourcePosition 也沿切线提前 0.5m');
+  turnCtx.adapter.dispose();
+  ctx.adapter.dispose();
+});
