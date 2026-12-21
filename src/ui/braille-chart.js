@@ -543,7 +543,7 @@ const SKELETON_HTML = `
     <div class="bc-compare" id="bc-compare" hidden>
       <span class="bc-compare-label">正在对照</span>
       <span class="bc-compare-cells" id="bc-compare-cells"></span>
-      <span class="bc-compare-hint">← → 翻页找对应字符</span>
+      <span class="bc-compare-hint">← → 翻页找对应字符 · Shift + ← → 滚对照条</span>
     </div>
 
     <section class="bc-page" data-page="0" aria-label="第 1 页：六点编号与符号">
@@ -1033,6 +1033,15 @@ function onKeyDown(e) {
 
   if (key === 'Tab') {
     handleTab(e);
+    return;
+  }
+
+  // Shift + ←/→：超宽的「正在对照」条用键盘横向滚动（纯键盘也能看完长牌）
+  if (e.shiftKey && (code === 'ArrowRight' || code === 'ArrowLeft') && compareEl && !compareEl.hidden) {
+    e.preventDefault();
+    e.stopPropagation();
+    e.stopImmediatePropagation();
+    compareEl.scrollLeft += code === 'ArrowRight' ? 140 : -140;
     return;
   }
 
