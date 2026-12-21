@@ -31,6 +31,7 @@ import * as voice from './speech/voice.js';
 import * as screens from './ui/screens.js';
 import * as a11y from './ui/a11y.js';
 import * as sonar from './ui/sonar.js';
+import * as minimap from './ui/minimap.js';
 // —— T7 任务与单局 ——
 import * as tasks from './game/tasks.js';
 import * as session from './game/session.js';
@@ -61,6 +62,10 @@ function boot() {
   // 1.5) 敲杖声波：敲一下才荡开一圈光，命中的东西浮出一小段轮廓。
   //      刻意做得很淡 —— 这是给旁观者看的回显，不是给玩家用的雷达。
   sonar.init();
+
+  // 1.6) 左上角小地图：只画朝向与最近 5 米走过的轨迹，免费不消耗注意力。
+  //      刻意不画障碍和告示牌 —— 那些信息仍然只能靠敲杖听到。
+  minimap.init();
 
   // 2) 单局与任务状态
   session.init();
