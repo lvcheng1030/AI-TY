@@ -19,6 +19,346 @@
     "text": "按住 W 或向前说一句，就可以走了。",
     "voice": "xiaoxiao"
   },
+  "L_S1_IN_01": {
+    "hash": "d371ed6beec5be95",
+    "text": "晚上九点，明天要交的那份《校园夜路》调查，还没有动笔。",
+    "voice": "xiaoxiao"
+  },
+  "L_S1_IN_02": {
+    "hash": "717a90b6855f8753",
+    "text": "你是视障学生，习惯用耳朵、手杖和脚下的盲道读校园。",
+    "voice": "xiaoxiao"
+  },
+  "L_S1_IN_03": {
+    "hash": "10dc13ef355bd26b",
+    "text": "陈老师只留了这一道题：旧资料在图书馆四楼的盲文阅览室，借阅条在教学楼值班室。",
+    "voice": "xiaoxiao"
+  },
+  "L_S1_IN_04": {
+    "hash": "e28f4ccb1a0617ad",
+    "text": "你拨通了陈老师的电话。",
+    "voice": "xiaoxiao"
+  },
+  "L_S1_IN_05": {
+    "hash": "a2d61a5be75976d0",
+    "text": "「借阅条在教学楼值班室。拿了条就走。别走西门。」",
+    "voice": "yunjian"
+  },
+  "L_S1_IN_06": {
+    "hash": "976bfdee5456ec3d",
+    "text": "电话挂了。你戴上耳机，走进夜里。",
+    "voice": "xiaoxiao"
+  },
+  "L_S2_IN_01": {
+    "hash": "75d34fcf9823be69",
+    "text": "晚上九点二十。图书馆四楼。",
+    "voice": "xiaoxiao"
+  },
+  "L_S2_IN_02": {
+    "hash": "8f57e4916183868c",
+    "text": "走廊的灯熄了，只剩尽头那一间还亮着。",
+    "voice": "xiaoxiao"
+  },
+  "L_S2_IN_03": {
+    "hash": "f865cc968c2fbd72",
+    "text": "那是盲文阅览室。你要查的旧资料，就锁在里面。",
+    "voice": "xiaoxiao"
+  },
+  "L_S2_IN_04": {
+    "hash": "1b4ab5ebfebbb79f",
+    "text": "门锁要三个数字。",
+    "voice": "xiaoxiao"
+  },
+  "L_S2_IN_05": {
+    "hash": "f1500dc112b6a912",
+    "text": "你听见门里有人在翻书。",
+    "voice": "xiaoxiao"
+  },
+  "L_S2_IN_06": {
+    "hash": "60b6068df0efaf7e",
+    "text": "循声而至，你在门前停了下来。",
+    "voice": "xiaoxiao"
+  },
+  "L_S2_IN_07": {
+    "hash": "da1ab11dff7ac356",
+    "text": "走廊的墙上，钉着三块盲文牌。",
+    "voice": "xiaoxiao"
+  },
+  "L_S2_OUT_01": {
+    "hash": "66534805a6e7ccbf",
+    "text": "咔哒。",
+    "voice": "xiaoxiao"
+  },
+  "L_S2_OUT_02": {
+    "hash": "227410f448c01d84",
+    "text": "门开了。阅览室里没有人，只有一台录音机，磁带还在转。",
+    "voice": "xiaoxiao"
+  },
+  "L_S2_OUT_03": {
+    "hash": "13fae0422e9d6551",
+    "text": "磁带里，一个声音先响起来：「三、二、一——」",
+    "voice": "xiaoxiao"
+  },
+  "L_S2_OUT_04": {
+    "hash": "6172c9ea9f9e22e6",
+    "text": "「三年前，这间屋子还什么都没有。」",
+    "voice": "yunjian"
+  },
+  "L_S2_OUT_05": {
+    "hash": "c56eb059d7863b9a",
+    "text": "「两年前，有人送来了第一本盲文书。」",
+    "voice": "yunjian"
+  },
+  "L_S2_OUT_06": {
+    "hash": "d42aa9a9224c2e1a",
+    "text": "「一年前，有人把它读成了一卷磁带。」",
+    "voice": "yunjian"
+  },
+  "L_S2_OUT_07": {
+    "hash": "b3c72f78522b038a",
+    "text": "「今晚，轮到你了。」",
+    "voice": "yunjian"
+  },
+  "L_S2_OUT_08": {
+    "hash": "33cee1e4afa87ead",
+    "text": "你听出来了。是陈老师。",
+    "voice": "xiaoxiao"
+  },
+  "L_S2_OUT_09": {
+    "hash": "8de4c13af0f6416e",
+    "text": "磁带空转了两秒二，停了。",
+    "voice": "xiaoxiao"
+  },
+  "L_S2_OUT_10": {
+    "hash": "7d0445b90816a517",
+    "text": "桌上摊着一本盲文书，第一页刻着：「循声而至」；最后一页夹着一张没写完的旧资料，页脚写着：「西门外 · 十字路口」。",
+    "voice": "xiaoxiao"
+  },
+  "L_S2_OUT_11": {
+    "hash": "ec8f0107bf34dfdf",
+    "text": "旧资料的封皮内侧，有三个名字：阿听、阿遥、陈老师。",
+    "voice": "xiaoxiao"
+  },
+  "L_S2_OUT_12": {
+    "hash": "bd1f3ae9a41a02a6",
+    "text": "书里夹着一张盲文便条，是陈老师的字。",
+    "voice": "xiaoxiao"
+  },
+  "L_S2_OUT_13": {
+    "hash": "a8d55eb0e6ccab38",
+    "text": "「三处听完，再写这一页。四牌楼：南大门—大礼堂—六朝松—梅庵。不想去，就把条放回去。」",
+    "voice": "yunjian"
+  },
+  "L_S2_OUT_14": {
+    "hash": "fb8c2be87d7c1ac0",
+    "text": "你把 321 号借阅条夹进旧资料，背面三格听印还空着。又把录音机装进了包里。",
+    "voice": "xiaoxiao"
+  },
+  "L_S3_ALL_STAMPS": {
+    "hash": "09fdd0071aa429db",
+    "text": "三格听印，都满了。沿盲道往西，到路沿前，读一读那块牌。",
+    "voice": "xiaoxiao"
+  },
+  "L_S3_DONT_KNOCK": {
+    "hash": "3d31fcc7114e2d12",
+    "text": "别敲它。听风。",
+    "voice": "xiaoxiao"
+  },
+  "L_S3_GATE": {
+    "hash": "1c87dee0c7120917",
+    "text": "南大门。1933 年，杨廷宝设计。门楼上换过五个名字：国立中央大学、国立南京大学、南京大学、南京工学院、东南大学。门还站在原地。",
+    "voice": "xiaoxiao"
+  },
+  "L_S3_GREEN": {
+    "hash": "dd61e1ef59c35669",
+    "text": "「绿灯，请通行。」",
+    "voice": "xiaoxiao"
+  },
+  "L_S3_HALL": {
+    "hash": "e183dbd7ce93c6f8",
+    "text": "听点一，大礼堂。1930 年 3 月动工，1931 年 4 月竣工。你敲一下，它多还你半拍。旧资料上，阿听记着：「我敲了三下。礼堂还了三下。」在礼堂前，按空格，敲一下。",
+    "voice": "xiaoxiao"
+  },
+  "L_S3_HINT_BARRIER": {
+    "hash": "eb0a768a67310717",
+    "text": "盲道被临时围挡挡住了。往边上让一步，绕过去，再踩回盲道。",
+    "voice": "xiaoxiao"
+  },
+  "L_S3_HINT_BEAT": {
+    "hash": "4c8720c366ad26b7",
+    "text": "等它拍完，再敲一下杖，接上最后一拍。",
+    "voice": "xiaoxiao"
+  },
+  "L_S3_HINT_ECHO": {
+    "hash": "fc7c22a01ca83cd4",
+    "text": "在礼堂前，按空格，敲一下。",
+    "voice": "xiaoxiao"
+  },
+  "L_S3_HINT_WIND": {
+    "hash": "7f72d374e41dbc6f",
+    "text": "站定，别动，听风。",
+    "voice": "xiaoxiao"
+  },
+  "L_S3_IN_01": {
+    "hash": "bc16ee6ccf517df3",
+    "text": "旧资料里的人和事是虚构的；路线是压缩过的，四牌楼的风、水、琴声是真的。",
+    "voice": "xiaoxiao"
+  },
+  "L_S3_IN_02": {
+    "hash": "da34894b5331984a",
+    "text": "十点差一刻。四牌楼，南大门。",
+    "voice": "xiaoxiao"
+  },
+  "L_S3_IN_03": {
+    "hash": "687bbb08e1c3d5dc",
+    "text": "悬铃木把路灯遮得只剩一线。旧资料在包里；借阅条背面，三格听印还空着。",
+    "voice": "xiaoxiao"
+  },
+  "L_S3_IN_04": {
+    "hash": "a81f3f46f42059a5",
+    "text": "第一处，大礼堂；第二处，六朝松；第三处，梅庵。",
+    "voice": "xiaoxiao"
+  },
+  "L_S3_IN_05": {
+    "hash": "27118b082810a14e",
+    "text": "三十年前，也有人这样走过。",
+    "voice": "xiaoxiao"
+  },
+  "L_S3_IN_06": {
+    "hash": "c60cfad0f2348803",
+    "text": "你把手杖点上盲道，走了进去。",
+    "voice": "xiaoxiao"
+  },
+  "L_S3_MEIAN": {
+    "hash": "efe4d7c84e304964",
+    "text": "听点三，梅庵。1916 年前后，江谦为纪念李瑞清——号梅庵——建茅屋三间；1933 年，这里改为音乐教室。王燕卿曾在这里设帐授古琴，梅庵琴派由此发祥。梅庵不是庙，是一个人的号。梅庵派琴谱标明节奏，开点拍之先河。今晚这个听点，只留三拍、两拍、一拍。听完，敲一下杖，接上最后一拍。",
+    "voice": "xiaoxiao"
+  },
+  "L_S3_MENGFANG": {
+    "hash": "e84ca93a412a92de",
+    "text": "孟芳图书馆。1923 年落成。张謇题「图书馆」三字。如今这里是行政办公用房，不再借阅。书搬走了，字还在。",
+    "voice": "xiaoxiao"
+  },
+  "L_S3_MISS_BEAT": {
+    "hash": "d9eadb7afec59a2b",
+    "text": "还差梅庵的点拍。沿盲道往回走，回梅庵。",
+    "voice": "xiaoxiao"
+  },
+  "L_S3_MISS_ECHO": {
+    "hash": "49d56ae2ed8d7119",
+    "text": "还差大礼堂的回声。沿盲道往回走，回大礼堂。",
+    "voice": "xiaoxiao"
+  },
+  "L_S3_MISS_WIND": {
+    "hash": "a2f0993ff7f70e71",
+    "text": "还差六朝松的风。沿盲道往回走，回六朝松。",
+    "voice": "xiaoxiao"
+  },
+  "L_S3_MOTTO": {
+    "hash": "cb3bb944b8c583c3",
+    "text": "校训：止于至善。出自《礼记·大学》。2002 年 3 月 29 日，经校领导集体会议审议通过，确定为东南大学校训。",
+    "voice": "xiaoxiao"
+  },
+  "L_S3_OUT_01": {
+    "hash": "154cf2fc6d7b61a7",
+    "text": "三十年前，这里没有这一声。",
+    "voice": "xiaoxiao"
+  },
+  "L_S3_OUT_02": {
+    "hash": "f3dda308dddfa4af",
+    "text": "你翻开旧资料的最后一页。背面，扎着几行很深的旧盲文：",
+    "voice": "xiaoxiao"
+  },
+  "L_S3_OUT_03": {
+    "hash": "8a6ba124ec457f5d",
+    "text": "「三十年前，西门外。过街提示音没有响。」",
+    "voice": "yunjian"
+  },
+  "L_S3_OUT_04": {
+    "hash": "484c88d25fb59ee3",
+    "text": "「我走在前面，回头喊：这边，跟上。」",
+    "voice": "yunjian"
+  },
+  "L_S3_OUT_05": {
+    "hash": "64ac05a12c6d9574",
+    "text": "「他们跟上来。两个人没回来。」",
+    "voice": "yunjian"
+  },
+  "L_S3_OUT_06": {
+    "hash": "b2b0ca359452405a",
+    "text": "「我一个人，记了三十年。」",
+    "voice": "yunjian"
+  },
+  "L_S3_OUT_07": {
+    "hash": "a4ec1b9bfa9d8330",
+    "text": "是陈老师的字。你听出来了。",
+    "voice": "xiaoxiao"
+  },
+  "L_S3_OUT_08": {
+    "hash": "66fe844423c9def7",
+    "text": "磁带空着的那两秒二，被这一声接上了。",
+    "voice": "xiaoxiao"
+  },
+  "L_S3_OUT_09": {
+    "hash": "f05b10d45af9cb3a",
+    "text": "三格听印，都满了。你在「西门外 · 十字路口」下面，扎下新的一行：「二〇二六年，绿灯，请通行。」",
+    "voice": "xiaoxiao"
+  },
+  "L_S3_OUT_10": {
+    "hash": "7568907f4c51ec4a",
+    "text": "你把 321 号借阅条夹回书里。老师只让你听完三处；西门，是你自己走过来的。",
+    "voice": "xiaoxiao"
+  },
+  "L_S3_OUT_11": {
+    "hash": "f13808326b92602a",
+    "text": "你按下录音键。",
+    "voice": "xiaoxiao"
+  },
+  "L_S3_PINE": {
+    "hash": "e92052d28717fe6a",
+    "text": "听点二，六朝松。学名桧柏，不是松。相传六朝遗株，树龄逾千年。树心已空，靠树皮活着。别敲它，听风。校歌里有一句：「六朝松下听箫韶」——王步高词《东南大学校歌》。旧资料上，阿遥记着：「空着，也还站着。」站定，别动。风会自己来。",
+    "voice": "xiaoxiao"
+  },
+  "L_S3_RECORD": {
+    "hash": "6601a6372f0c94a4",
+    "text": "三、二、一——录音。",
+    "voice": "xiaoxiao"
+  },
+  "L_S3_SPRING": {
+    "hash": "1476a59885e8809f",
+    "text": "涌泉池。2002 年百年校庆建在大礼堂前。涌泉，取「受人滴水之恩，当以涌泉相报」。",
+    "voice": "xiaoxiao"
+  },
+  "L_S3_WEST": {
+    "hash": "dc9602557cdcad5b",
+    "text": "西门到了。盲道在路沿前停下。旧资料最后一页的页脚，只写着「西门外 · 十字路口」。三格听印都满了，就伸手，按下过街按钮。",
+    "voice": "xiaoxiao"
+  },
+  "L_S3_WEST_MISSING": {
+    "hash": "c12f36c1ecbeb0df",
+    "text": "先听完，再写。借阅条背面，还有格子空着。",
+    "voice": "xiaoxiao"
+  },
+  "L_S3_ZONE_HALL": {
+    "hash": "9a7b8839310923d1",
+    "text": "大礼堂到了。前面有一块听点牌，读一读它。",
+    "voice": "xiaoxiao"
+  },
+  "L_S3_ZONE_MEIAN": {
+    "hash": "563d1fb386409cf5",
+    "text": "梅庵到了。读一读听点牌。",
+    "voice": "xiaoxiao"
+  },
+  "L_S3_ZONE_PINE": {
+    "hash": "9243bf10d7229229",
+    "text": "六朝松到了。读一读听点牌。别敲树，听风。",
+    "voice": "xiaoxiao"
+  },
+  "L_S3_ZONE_WEST": {
+    "hash": "5324b47256b5feb8",
+    "text": "西门到了。盲道在路沿前停下。路沿前有一块牌，读一读它。",
+    "voice": "xiaoxiao"
+  },
   "L_SIGN_01": {
     "hash": "252f4c6471636c27",
     "text": "此处为盲道，请勿占用。",
@@ -34,6 +374,11 @@
     "text": "共享单车请停放在线内。",
     "voice": "xiaoxiao"
   },
+  "L_SIGN_SLIP": {
+    "hash": "2b4b78c02ae04d32",
+    "text": "夜间借阅条，第 321 号。借阅人：陈老师。旧资料《校园夜路》一册。归还栏空着，红章：逾期未还。背面三格空白，盲文：「先听完，再写。别走西门。」",
+    "voice": "xiaoxiao"
+  },
   "L_TASK_01": {
     "hash": "db27a1679c09a67a",
     "text": "你摸到了教学楼的门。这一段路，你走完了。",
@@ -44,14 +389,69 @@
     "text": "你绕过了自行车，又踩回了盲道。做得好。",
     "voice": "xiaoxiao"
   },
+  "L_TASK_BARRIER": {
+    "hash": "57bb2ae342ef36ab",
+    "text": "你绕过围挡，又踩回了盲道。",
+    "voice": "xiaoxiao"
+  },
+  "L_TASK_BEAT": {
+    "hash": "9c666933b67fbe0c",
+    "text": "第三枚听印，点拍。三、二、一——接上了。",
+    "voice": "xiaoxiao"
+  },
+  "L_TASK_ECHO": {
+    "hash": "61e0401b36d9ea2f",
+    "text": "第一枚听印，回声。你敲一下，它多还你半拍。沿盲道往西，到路口往北。",
+    "voice": "xiaoxiao"
+  },
   "L_TASK_SIGN": {
     "hash": "12fee2be06b98411",
     "text": "你把牌子读完了。",
     "voice": "xiaoxiao"
   },
+  "L_TASK_WIND": {
+    "hash": "f35ce0b10b75aec2",
+    "text": "第二枚听印，风。空着的那棵树，还站着。沿盲道往西，前面是梅庵。",
+    "voice": "xiaoxiao"
+  },
   "L_TRAFFIC_HINT": {
     "hash": "15338e36a837ce87",
     "text": "车流在右边，说明你还在人行道上。",
+    "voice": "xiaoxiao"
+  },
+  "S3_WHERE_AVE": {
+    "hash": "fa6ab495027d63d9",
+    "text": "你在中央大道上。盲道往北，尽头往西，是大礼堂。",
+    "voice": "xiaoxiao"
+  },
+  "S3_WHERE_GATE": {
+    "hash": "f9180505ed15c3a1",
+    "text": "你在南大门内。盲道往北，前面是中央大道。",
+    "voice": "xiaoxiao"
+  },
+  "S3_WHERE_HALL": {
+    "hash": "fba24b0e2deec437",
+    "text": "你在涌泉池边，大礼堂前。盲道往西，再往北。",
+    "voice": "xiaoxiao"
+  },
+  "S3_WHERE_LANE": {
+    "hash": "06efe9723a5e1401",
+    "text": "你在礼堂西侧的小路上。盲道往北，前面是六朝松。",
+    "voice": "xiaoxiao"
+  },
+  "S3_WHERE_MEIAN": {
+    "hash": "5664d55360959536",
+    "text": "你在梅庵前。盲道往西，前面是西门。",
+    "voice": "xiaoxiao"
+  },
+  "S3_WHERE_PINE": {
+    "hash": "c026330eebea0c5f",
+    "text": "你在六朝松旁。盲道往西，前面是梅庵。",
+    "voice": "xiaoxiao"
+  },
+  "S3_WHERE_WEST": {
+    "hash": "c2f98f407283882e",
+    "text": "你在西门的盲道尽头。路沿前有一块牌。往东，可以原路回去。",
     "voice": "xiaoxiao"
   },
   "S_ASK_AGAIN": {

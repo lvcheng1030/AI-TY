@@ -242,7 +242,7 @@ test('pickTouchTarget：附近多块牌时选最近的；4m 边界含等号', ()
   assert.equal(outside.reason, 'none');
 });
 
-test('pickTouchTarget：scene1 的五个障碍物都能从合理位置摸到（且不在牌 4m 内）', () => {
+test('pickTouchTarget：scene1 的四个可摸障碍物能从合理位置摸到（且不在牌 4m 内）', () => {
   scene.load(scene1Json);
   const cur = scene.getCurrent();
 
@@ -250,8 +250,7 @@ test('pickTouchTarget：scene1 的五个障碍物都能从合理位置摸到（�
     { id: 'bikes', pos: { x: -1.4, z: -9.0, heading: 0 } },
     { id: 'lamp', pos: { x: -2.35, z: -10.9, heading: 180 } },
     { id: 'bin', pos: { x: 2.0, z: -17.0, heading: 180 } },
-    { id: 'planter', pos: { x: -4.8, z: -20.8, heading: 270 } },
-    { id: 'teach_wall', pos: { x: -15.0, z: -23.0, heading: 270 } }
+    { id: 'planter', pos: { x: -4.8, z: -20.8, heading: 270 } }
   ];
 
   for (const { id, pos } of approaches) {
@@ -265,6 +264,15 @@ test('pickTouchTarget：scene1 的五个障碍物都能从合理位置摸到（�
     assert.ok(got.obstacle && got.obstacle.id === id);
     assert.ok(got.distance > 0.5 && got.distance <= TOUCH_RADIUS, `${id} 距离应 ≤1.8m：${got.distance}`);
   }
+});
+
+test('pickTouchTarget：教学楼窗台新增 sign_slip，E 优先读借阅条而不是摸墙', () => {
+  scene.load(scene1Json);
+  const cur = scene.getCurrent();
+  const got = pickTouchTarget(cur, { x: -15.0, z: -23.0, heading: 270 });
+  assert.equal(got.kind, 'sign');
+  assert.equal(got.id, 'sign_slip');
+  assert.equal(got.sign.line, 'L_SIGN_SLIP');
 });
 
 test('pickTouchTarget：1.8m 外摸不到、空地摸不到', () => {

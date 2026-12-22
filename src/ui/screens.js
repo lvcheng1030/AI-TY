@@ -36,8 +36,12 @@ import * as voice from '../speech/voice.js';
 import * as player from '../world/player.js';
 import * as scene from '../world/scene.js';
 import * as session from '../game/session.js';
+import * as tasks from '../game/tasks.js';
 import * as sonar from './sonar.js';
 import * as story from './story.js';
+// —— 第三关听点（四牌楼：三枚听印 + 西门终章门控）——
+import * as listening from '../game/listening.js';
+// —— 随机听觉环境：晴 / 雾 / 雨 / 风（只改显像范围与叠加声层）——
 import * as weather from '../game/weather.js';
 
 /* ------------------------------------------------------------
@@ -80,6 +84,26 @@ const SURFACE_LABELS = {
 };
 
 /**
+ * 三关的「下一关」整页跳转目标。
+ *
+ * 为什么整页跳转而不是就地 loadScene：新场景要重新 fetch、重新解锁音频、
+ * 重置 session / tasks / listening / story 的全部状态；整页重载最干净，
+ * 也顺手把 URL 换成下一关的 `?scene=` 入口（刷新后仍在同一关）。
+ * 只有「完成」或第一关到达终点时才显示；第三关与未知场景没有下一关。
+ */
+const NEXT_LEVELS = {
+  dorm_to_teach: { href: '?scene=scene2', label: '下一关 · 最后一页' },
+  braille_reading_room: { href: '?scene=scene3', label: '下一关 · 最后一拍' }
+};
+
+/**
+ * 虚构声明。开始页、第三关结算页（DOM 文案与读屏 summaryText）共用这一句，
+ * 保证"看得见的"与"听得见的"声明是同一份，不会各写各的。
+ */
+const FICTION_NOTE =
+  '本关人物、旧资料、磁带与事故均为虚构；校史与校园信息参考公开资料；路线为压缩设计，非实景测绘。';
+
+/**
  * 非游戏屏幕上必须拦下的键。
  *
  * 为什么需要这道闸门：T2 的 player.js 在 init() 时把键盘挂到了 window 上
@@ -88,8 +112,9 @@ const SURFACE_LABELS = {
  * 校准页尤其致命：听者位置一动，"左/前/右"就全偏了。
  *
  * 我们不改 player.js（那是 T2 的文件），而是在 window 的捕获阶段把按键拦下来。
- * stopPropagation 而不是 preventDefault：键本身还能用（Tab、回车、
- * 空格激活按钮都正常），只是 T2/T4 收不到。
+ * 用 stopImmediatePropagation 而不是 stopPropagation：player 的监听也在 window 上，
+ * 同一个 target 上只 stopPropagation 拦不住它（实测开始页按 W 人仍会走）。
+ * 不 preventDefault：键本身还能用（Tab、回车、空格激活按钮都正常），只是 T2/T4 收不到。
  */
 const GATED_CODES = new Set([
   'KeyW', 'KeyA', 'KeyS', 'KeyD',
@@ -221,6 +246,8 @@ export function debugState() {
     calibration: { ...S.cal },
     stats: { ...S.stats },
     result: S.result,
+    lastBeat: isLastBeat(),
+    stamps: stampProgress(),
     countedTimers: S.timers.size,
     liveTempSources: S.tempSources.size,
     a11y: a11y.debugState()
@@ -294,11 +321,13 @@ function buildUi() {
     // 结算页
     resLine: byId('t6-res-line'),
     resStats: byId('t6-res-stats'),
+    resNote: byId('t6-res-note'),
     resHero: byId('t6-res-hero'),
     resGrade: byId('t6-res-grade'),
     resScore: byId('t6-res-score'),
     resHeroSub: byId('t6-res-hero-sub'),
     againBtn: byId('t6-again'),
+    nextBtn: byId('t6-next'),
     homeBtn: byId('t6-home')
   };
 }
@@ -487,6 +516,11 @@ function wireEvents() {
 
   /* —— 结算页 —— */
   E.againBtn.addEventListener('click', () => show('game'));
+  E.nextBtn.addEventListener('click', () => {
+    // 整页跳转：下一关是一个新场景，所有模块都要从干净状态重新载入。
+    const href = E.nextBtn.dataset.href;
+    if (href) location.href = href;
+  });
   E.homeBtn.addEventListener('click', () => show('start'));
 
   /* —— 键盘（游戏内 Esc；数字键留给答题 / 门禁，不再做全局指令） —— */
@@ -498,10 +532,25 @@ function wireEvents() {
     updateStatus();
   });
 
-  bus.on(EVENTS.TASK_DONE, () => {
+  bus.on(EVENTS.TASK_DONE, (p) => {
     S.stats.tasksDone += 1;
-    const total = S.stats.tasksTotal ? ` / ${S.stats.tasksTotal}` : '';
-    announce(`任务完成 ${S.stats.tasksDone}${total}`);
+
+    if (isLastBeat()) {
+      // 第三关的 5 个任务里，只有三格听印要读屏报数：
+      //   · 听印 → 「听印 N / 3」（listening.grant 先更新进度再发 TASK_DONE）
+      //   · bypass_barrier / write_last_page → 静默（各自的人声已经在说了）
+      // 不再出现「任务完成 N / 5」，也不重复念牌文/录音提示。
+      const stamps = (scene.getCurrent()?.json?.listening?.stamps) || [];
+      const taskId = p && p.taskId;
+      const isStamp = !!taskId && stamps.some((s) => s && s.taskId === taskId);
+      if (isStamp) {
+        const st = stampProgress();
+        announce(`听印 ${st.done} / ${st.total}`);
+      }
+    } else {
+      const total = S.stats.tasksTotal ? ` / ${S.stats.tasksTotal}` : '';
+      announce(`任务完成 ${S.stats.tasksDone}${total}`);
+    }
     updateStatus();
   });
 
@@ -564,9 +613,10 @@ function enterStart(previous) {
     announce('回到开始页。已经结束的这一局不会保留。');
   } else {
     announce(
-      '开始页。屏幕全黑是设计的一部分。' +
-      'W 前进，S 后退，A 左转，D 右转，空格敲杖，按住 T 说话。' +
-      '先做耳机检查。'
+      '开始页。屏幕全黑是设计的一部分。你是一名视障学生，靠耳朵、手杖和脚下的盲道走校园。' +
+      'W 前进，S 后退，A 左转，D 右转，空格敲杖，按住 T 说话；' +
+      '在告示牌旁按 E 触摸 / 读牌；盲文牌按 E 读盲文点阵、按 H 翻盲文对照表；盲文阅览室的门禁按 E 互动。' +
+      '先做耳机检查；也可以用页面下方的三关链接直达。'
     );
   }
 }
@@ -749,10 +799,50 @@ function enterGame() {
   const section = S.sections.game;
   if (section) S.releaseTrap = a11y.trapFocus(section);
 
-  announce(
+  // 有剧情的场景（三关都有）：开场那句由 story 的人声 / 读屏兜底负责，
+  // 这里不再抢着播「游戏开始…」，否则会和第一句台词叠着念。
+  // 但仍要保证读屏用户不会"什么提示都没有"：等剧情结束（或确认它没起来）
+  // 之后，再把操作提示补到 aria-live 里。
+  announceGameStart(!!(current && story.hasStoryFor(current.id)));
+}
+
+/**
+ * 进入游戏时的读屏提示。
+ *
+ * - 没有剧情的场景：立即播报，保持原有行为。
+ * - 有剧情的场景：先让 story 的开场走完（它有预录人声；没有音频时 story 会
+ *   自己用 a11y 播全文），剧情结束后再补一次「游戏开始 + 操作」提示。
+ *   这样既不会与开头语音双读，读屏用户也不会只进入一个没有提示的黑屏。
+ */
+function announceGameStart(hasStory) {
+  const text =
     `游戏开始。场景：${S.sceneTitle || '未载入'}。` +
-    '屏幕是黑的。W 前进，空格敲杖，F 显像，E 触摸 / 读牌，H 盲文对照表，按住 T 说话。'
-  );
+    '屏幕是黑的。W 前进，空格敲杖，F 显像，E 触摸 / 读牌，H 盲文对照表，按住 T 说话。' +
+    '靠近告示牌按 E 读牌；盲文牌按 E 看盲文 + H 对照；也可以点面板「读牌」或按住 T 说「帮我读一下前方告示牌」。';
+
+  if (!hasStory) {
+    announce(text);
+    return;
+  }
+
+  let sawActive = false;
+  const startedAt = now();
+  const check = () => {
+    if (S.screen !== 'game') return;
+    if (story.isActive()) {
+      sawActive = true;
+      after(500, check);
+      return;
+    }
+    // 刚 emit 了 SESSION_START，story 是在 setTimeout 0 之后才 play 的；
+    // 给它一小段宽限，别把「还没开始」误判成「已经结束」。
+    if (!sawActive && now() - startedAt < 2500) {
+      after(200, check);
+      return;
+    }
+    announce(text);
+  };
+  after(200, check);
 }
 
 /**
@@ -765,10 +855,11 @@ function enterGame() {
 async function speakIntro() {
   if (!S.audioReady) return;
 
-  // 盲文阅览室（321）有自己的剧情字幕开场，不播宿舍那段旁白 ——
-  // 否则会在阅览室里听到「你正站在宿舍门口」。
+  // 三关都有自己的剧情开场（story1 / story321 / story3）：旧旁白 L_INTRO_01..03
+  // 是宿舍夜路时代的遗留，再播就会和 story 的 voice 叠。只要该场景登记了
+  // 剧情（story.hasStoryFor），这里就整个跳过。
   const cur = scene.getCurrent();
-  if (cur && cur.id === 'braille_reading_room') return;
+  if (cur && story.hasStoryFor(cur.id)) return;
 
   const ids = ['L_INTRO_01', 'L_INTRO_02', 'L_INTRO_03'];
 
@@ -824,6 +915,14 @@ function writeStatus() {
 function writeTimer(elapsed) {
   const el = S.els.timer;
   if (!el) return;
+  // 第三关《最后一拍》无时限：不显示 45 秒倒计时。
+  if (isLastBeat()) {
+    el.hidden = true;
+    el.textContent = '';
+    el.classList.remove('is-urgent', 'is-over');
+    return;
+  }
+  el.hidden = false;
   const left = Math.ceil(TARGET_SEC - elapsed);
   if (left > 0) {
     el.textContent = `⏱ 剩 0:${String(left).padStart(2, '0')}`;
@@ -910,8 +1009,19 @@ function sendCommand(text, source) {
 
 function onGlobalKeyDown(e) {
   if (e.defaultPrevented) return;
+
+  // 带修饰键的组合不是游戏指令：Alt+1..4 是辅助显示（字幕/声纹/振动/提示音），
+  // Ctrl/Meta 是浏览器与系统快捷键，输入法组合中的按键更不能抢。
+  // 不先挡住它们，Alt+1 会一边开字幕、一边让玩家走 4.8 米（实测过的 P0）。
+  if (e.altKey || e.ctrlKey || e.metaKey || e.isComposing) return;
+
+  // 剧情字幕播放时，Esc / 数字 / 其它键都归 story 管。
+  // （真实键盘由 story 的捕获监听先吃掉；这里防的是合成事件/监听顺序变化。）
+  if (story.isActive()) return;
+
   if (isEditable(e.target)) return;      // 正在输入框里打字，不抢键
   if (S.screen !== 'game') return;
+  if (e.repeat) return;                  // 按住 1..4 不重复触发指令
 
   // Esc 结束本局：现场调试与"不想玩了"都需要一个不依赖鼠标的出口
   if (e.key === 'Escape') {
@@ -931,27 +1041,125 @@ function onGlobalKeyDown(e) {
 function enterResult() {
   const r = S.result || mergeStats({});
 
+  // 上一句可能还在播（例如 Esc 提前结束、或结算前最后一句还没收尾）：
+  // 先停掉旧台词，免得 S_END 排队、旧声音压住结算播报。
+  safeStopAll();
+
   fillResult(r);
+  updateNextButton(r);
 
   // 顺序是有意的：先把界面做完（播报 + 焦点），最后才去播台词。
   // 播不出声音最多少一句话；但界面没收尾，玩家会卡在结算页上出不去 ——
   // 一个坏掉的 AudioNode 不该让键盘用户无法开始下一局。
   announce(summaryText(r), { urgent: true });
-  if (S.els.againBtn) S.els.againBtn.focus();
+  // 有「下一关」时把焦点放到它上面（玩家下一步最可能按的就是它）；
+  // 否则回到「再来一局」。两个都是本屏内可见按钮。
+  const next = S.els.nextBtn;
+  const focusTarget = next && !next.hidden ? next : S.els.againBtn;
+  if (focusTarget) focusTarget.focus();
 
   // 收尾提示：这一句已经在 assets/voice 里（S_END），不必新增台词
   safeSpeak('S_END', { priority: voice.PRIORITY.NARRATION });
 }
 
+/** 当前是不是第三关《最后一拍》。 */
+function isLastBeat() {
+  const cur = scene.getCurrent();
+  return !!(cur && cur.id === 'sipailou_last_beat');
+}
+
+/**
+ * 听印进度（给结算行与读屏播报用）。
+ * 以 listening.getStampProgress() 为准；模块异常时退回场景数据（0 / 总数），
+ * 不让结算页因为一个读数失败而整个不显示。
+ */
+function stampProgress() {
+  try {
+    const p = listening.getStampProgress();
+    if (p && Number.isFinite(Number(p.done)) && Number.isFinite(Number(p.total))) {
+      return { done: Number(p.done), total: Number(p.total) };
+    }
+  } catch (err) {
+    console.warn('[T6] 读取听印进度失败：', err);
+  }
+  const stamps = (scene.getCurrent()?.json?.listening?.stamps) || [];
+  return { done: 0, total: stamps.length };
+}
+
+/** 当前场景完成后的「下一关」；没有下一关（第三关/未知场景）返回 null。 */
+function nextLevelForCurrentScene() {
+  const cur = scene.getCurrent();
+  return (cur && cur.id && NEXT_LEVELS[cur.id]) || null;
+}
+
+/** 结算页「下一关」按钮：仅完成时显示；S1→S2、S2→S3，S3 / 未知场景隐藏。 */
+function updateNextButton(r) {
+  const btn = S.els.nextBtn;
+  if (!btn) return;
+
+  const cur = scene.getCurrent();
+  let canContinue = !!(r && r.completed);
+  // 第 1 关的「共享单车告示牌」是旧有的可选读牌任务（没有任务提示）。
+  // 玩家已经走到教学楼就应能继续三关链，不因漏读车旁牌子被卡在开始页。
+  if (!canContinue && cur && cur.id === 'dorm_to_teach') {
+    try { canContinue = tasks.isDone('reach_teach'); } catch (_) {}
+  }
+  const next = canContinue ? nextLevelForCurrentScene() : null;
+  if (!next) {
+    btn.hidden = true;
+    btn.textContent = '下一关';
+    delete btn.dataset.href;
+    return;
+  }
+
+  btn.hidden = false;
+  btn.textContent = next.label;
+  btn.dataset.href = next.href;
+}
+
 function fillResult(r) {
   const done = r.tasksTotal > 0 ? `${r.tasksDone} / ${r.tasksTotal}` : `${r.tasksDone}`;
-  const g = computeGrade(r);
+  const s3 = isLastBeat();
 
-  // 限时挑战：45 秒目标
+  setText(S.els.resLine, resultLine(r));
+
+  // 虚构声明只在第三关结算页显示；开始页另有常驻声明。
+  if (S.els.resNote) {
+    S.els.resNote.textContent = FICTION_NOTE;
+    S.els.resNote.hidden = !s3;
+  }
+
+  // 第三关《最后一拍》：不计分、不读/写最佳成绩、不显示评级/得分 hero。
+  // 只报「听印 x / 3」——它才是这一关的完成度。
+  if (s3) {
+    if (S.els.resHero) S.els.resHero.hidden = true;
+    if (S.els.againBtn) S.els.againBtn.textContent = '再来一局';
+    const st = stampProgress();
+    const rows = [
+      ['用时', formatTime(r.elapsed)],
+      ['听印', `${st.done} / ${st.total}`],
+      ['完成任务', done],
+      ['敲杖次数', String(r.caneProbes)],
+      ['被提示次数', String(r.hints)],
+      ['语音识别失败', String(r.asrFailures)]
+    ];
+    const dl = S.els.resStats;
+    dl.textContent = '';
+    for (const [label, value] of rows) {
+      const dt = document.createElement('dt');
+      dt.textContent = label;
+      const dd = document.createElement('dd');
+      dd.textContent = value;
+      dl.append(dt, dd);
+    }
+    return;
+  }
+
+  // 前两关：45 秒限时挑战 + 评分 hero + 最佳成绩 + 本局天气（最新 main）。
+  const g = computeGrade(r);
   const diff = Math.round(TARGET_SEC - (r.elapsed || 0));
   const timeEval = diff >= 0 ? `提前 ${diff} 秒到校` : `超时 ${-diff} 秒`;
 
-  // 最佳成绩：只记「完成」的局
   let best = readBest();
   let newRecord = false;
   if (r.completed && (!best || g.score > best.score)) {
@@ -960,7 +1168,7 @@ function fillResult(r) {
     newRecord = true;
   }
 
-  // —— 评分 hero：大字评级 + 大号分数（结算页第一眼看到的东西）——
+  if (S.els.resHero) S.els.resHero.hidden = false;
   if (S.els.resGrade) {
     S.els.resGrade.textContent = g.grade;
     S.els.resGrade.className = `t6-hero-grade grade-${g.grade}`;
@@ -973,8 +1181,6 @@ function fillResult(r) {
     S.els.resHero.classList.toggle('is-record', newRecord);
     S.els.resHero.setAttribute('aria-label', `评级 ${g.grade}，${g.score} 分${newRecord ? '，新纪录' : ''}，${timeEval}`);
   }
-
-  setText(S.els.resLine, resultLine(r));
 
   const rows = [
     ['用时', formatTime(r.elapsed)],
@@ -1041,25 +1247,48 @@ function computeGrade(r) {
 
 /**
  * 结算页的那句收尾文案。三关串成一条线：
- *   夜路（去教学楼取借阅条）→ 阅览室（查旧资料）→ 西门外（旧资料的最后一页）
+ *   夜路（去教学楼取借阅条）→ 最后一页（听磁带、拿到四牌楼便条）→ 最后一拍（写下最后一页）
  */
 function resultLine(r) {
   const cur = scene.getCurrent();
   const sid = cur && cur.id;
 
-  if (!r.completed) return '这一局在这里结束。没走完也没关系 —— 换一局再来。';
+  if (!r.completed) {
+    // 第 1 关到达终点但漏读旧的可选车旁告示牌时，仍按到达叙事收束，
+    // 由结算页如实显示 2/3；下一关不再被这个未提示的旧任务卡住。
+    if (sid === 'dorm_to_teach') {
+      try {
+        if (tasks.isDone('reach_teach')) {
+          return '你到了教学楼。值班室没有人，窗台上压着 321 号借阅条：借阅人，陈老师。';
+        }
+      } catch (_) {}
+    }
+    return '这一局在这里结束。没走完也没关系 —— 换一局再来。';
+  }
 
   if (sid === 'dorm_to_teach') {
-    return '你走到了教学楼门口。值班室没人，门边的盲文便条写着：资料在盲文阅览室。';
+    return '你到了教学楼。值班室没有人，窗台上压着 321 号借阅条：借阅人，陈老师。';
   }
   if (sid === 'braille_reading_room') {
-    return '阅览室的门开了。磁带停了，那份旧资料的最后一页还空着。';
+    return '磁带停了。最后一页还空着；背面的便条，指向四牌楼。';
+  }
+  if (sid === 'sipailou_last_beat') {
+    return '最后一页写完了。三格听印都满了；明天要交的《校园夜路》，可以交了。';
   }
   return '你走到了教学楼门口。这一局，走完了。';
 }
 
 function summaryText(r) {
   const done = r.tasksTotal > 0 ? `完成任务 ${r.tasksDone} 个，共 ${r.tasksTotal} 个` : `完成任务 ${r.tasksDone} 个`;
+
+  // 第三关：不提评级/得分/最佳，改报听印，并带上与 DOM 同一句虚构声明。
+  if (isLastBeat()) {
+    const st = stampProgress();
+    return `本局结束。用时 ${formatTime(r.elapsed)}，听印 ${st.done} 个，共 ${st.total} 个，${done}，` +
+           `敲杖 ${r.caneProbes} 次，被提示 ${r.hints} 次，语音识别失败 ${r.asrFailures} 次。` +
+           FICTION_NOTE;
+  }
+
   const g = computeGrade(r);
   return `本局结束。评级 ${g.grade}，得分 ${g.score} 分。用时 ${formatTime(r.elapsed)}，${done}，` +
          `敲杖 ${r.caneProbes} 次，被提示 ${r.hints} 次，语音识别失败 ${r.asrFailures} 次。`;
@@ -1259,7 +1488,9 @@ function installKeyGate(on) {
       // 空格要留给"激活焦点按钮"。截在捕获阶段会让按钮收不到 keydown，
       // 键盘用户就点不动开始按钮了 —— 所以焦点在可交互元素上时不拦空格。
       if (e.code === 'Space' && isInteractive(e.target)) return;
-      e.stopPropagation();
+      // 同一 window 上的 player/input 监听注册在本模块之后：只 stopPropagation
+      // 拦不住同一 target 上的它们，必须 stopImmediatePropagation（实测过）。
+      e.stopImmediatePropagation();
     };
     window.addEventListener('keydown', gate, true);
     window.addEventListener('keyup', gate, true);
@@ -1352,11 +1583,11 @@ const TEMPLATE = `
   <h1 id="t6-title-start" tabindex="-1">循声而至</h1>
 
   <div class="t6-step" data-step="0">
-    <p class="t6-lead">屏幕一直是黑的。这不是故障 —— 你只有耳朵，和一张嘴。</p>
+    <p class="t6-lead">屏幕一直是黑的。这不是故障 —— 你是一名视障学生，靠耳朵、一根手杖和脚下的盲道走校园。</p>
     <h2>先戴上耳机</h2>
-    <p class="t6-mini">整局约一分钟：从宿舍门口走到教学楼。外放听不出方向，等于白玩。</p>
-    <p class="t6-mini"><strong>限时挑战：45 秒内到校</strong> —— 越快，评级越高；超时每秒扣 1 分。破纪录会有「新纪录」。</p>
-    <p class="t6-mini">每晚的夜况随机：<strong>晴 / 雾 / 雨 / 风</strong> —— 显像范围与声场都不一样。</p>
+    <p class="t6-mini">三关一条线：<strong>第一关《夜路》</strong>从宿舍走到教学楼，取 321 号借阅条；<strong>第二关《最后一页》</strong>进盲文阅览室，摸盲文牌、解门禁、听磁带；<strong>第三关《最后一拍》</strong>到四牌楼，听满三格听印，写下最后一页。</p>
+    <p class="t6-mini">外放听不出方向，等于白玩。三关也可以在页面下方直达。</p>
+    <p class="t6-mini">前两关沿用 <strong>45 秒限时挑战</strong>：越快评级越高，超时每秒扣 1 分；<strong>第三关没有时限</strong>。每晚夜况随机：<strong>晴 / 雾 / 雨 / 风</strong> —— 显像范围与声场都不一样。</p>
     <div class="t6-row">
       <button type="button" id="t6-ear-left">左耳</button>
       <button type="button" id="t6-ear-right">右耳</button>
@@ -1388,6 +1619,7 @@ const TEMPLATE = `
     <h2>盲文告示牌 · 当心车</h2>
     <p class="t6-mini">牌面不念中文，是盲文点阵（拼音字母和数字）。<kbd>E</kbd> 读牌 → <kbd>H</kbd> 翻开「盲文对照表」自己对照 → 选出它的意思。</p>
     <p class="t6-mini">右手边是马路：偶尔有车真的开过去，走在马路上会被撞 —— 别走到马路上。</p>
+    <p class="t6-mini">三关开场都有预录人声与字幕，会自动翻页；按 <kbd>Esc</kbd> 可跳过。第三关没有时限：听满回声、风、点拍三格听印，再走向西门，把最后一页写完。</p>
     <p class="t6-mini t6-dim">可选辅助：<kbd>Alt</kbd>+<kbd>1</kbd> 字幕 · <kbd>Alt</kbd>+<kbd>2</kbd> 声纹 · <kbd>Alt</kbd>+<kbd>3</kbd> 振动 · <kbd>Alt</kbd>+<kbd>4</kbd> 提示音</p>
   </div>
 
@@ -1401,11 +1633,16 @@ const TEMPLATE = `
     <button type="button" id="t6-start-btn" class="t6-primary" hidden>开始（会打开声音）</button>
   </div>
 
-  <p class="t6-note" style="text-align:center;margin-top:8px;">
-    <a id="t6-level-1" href="./">主关卡 · 夜路</a>
-    &nbsp;·&nbsp;
-    <a id="t6-level-2" href="?scene=scene2">盲文阅览室</a>
-  </p>
+  <div class="t6-levels">
+    <p class="t6-note t6-level-links">
+      <a id="t6-level-1" href="./">第一关 · 夜路</a>
+      &nbsp;·&nbsp;
+      <a id="t6-level-2" href="?scene=scene2">第二关 · 最后一页</a>
+      &nbsp;·&nbsp;
+      <a id="t6-level-3" href="?scene=scene3">第三关 · 最后一拍</a>
+    </p>
+    <p class="t6-note" id="t6-start-note">${FICTION_NOTE}</p>
+  </div>
 </section>
 
 <section class="t6-screen" data-screen="calibrate" aria-labelledby="t6-title-cal" hidden>
@@ -1474,9 +1711,11 @@ const TEMPLATE = `
   <dl class="t6-stats" id="t6-res-stats"></dl>
 
   <div class="t6-row t6-actions">
+    <button type="button" id="t6-next" class="t6-primary" hidden>下一关</button>
     <button type="button" id="t6-again" class="t6-primary">再来一局</button>
     <button type="button" id="t6-home">回到开始页</button>
   </div>
+  <p class="t6-note" id="t6-res-note" hidden>${FICTION_NOTE}</p>
 </section>
 `;
 
@@ -1514,6 +1753,10 @@ html:not([data-t6-screen="game"]) .snd-a11y-panel { display: none; }
 .t6-actions { margin-top: 16px; }
 .t6-ask { color: #cfcfd6; }
 .t6-note { color: var(--t6-dim); font-size: 14px; margin: 10px 0 0; min-height: 1.2em; }
+.t6-levels { text-align: center; margin-top: 12px; }
+.t6-level-links { margin-top: 0; }
+.t6-levels a { color: #8ec5ff; text-underline-offset: 2px; }
+#t6-res-note { margin-top: 16px; }
 .t6-progress { font-size: 20px; margin: 24px 0 6px; }
 .t6-countdown { color: var(--t6-dim); font-size: 14px; margin: 0; font-variant-numeric: tabular-nums; }
 

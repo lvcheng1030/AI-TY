@@ -18,6 +18,7 @@
 import { bus, emit } from '../core/bus.js';
 import { EVENTS } from '../core/contracts.js';
 import * as scene from '../world/scene.js';
+import * as voice from '../speech/voice.js';
 
 /** 场景没写 duration 时的兜底上限（秒）。场景 1 单独跑的验收上限是 110 秒 */
 const DEFAULT_LIMIT_SEC = 110;
@@ -81,6 +82,10 @@ function tasksOfScene() {
 
 function timeLimitSec() {
   const cur = scene.getCurrent();
+  // 第三关「最后一拍」定稿无时限：duration[150,600] 只作预期时长参考，
+  // 不能用 600s 去念 S_TIMEOUT（会违背「听完三处再写这一页」的设计）。
+  // 用 scene id 与 listening 扩展双重判断，避免只改其中一处时漏掉。
+  if (cur && (cur.id === 'sipailou_last_beat' || (cur.json && cur.json.listening))) return Infinity;
   const duration = cur && cur.json ? cur.json.duration : null;
   if (Array.isArray(duration) && typeof duration[1] === 'number') return duration[1];
   return DEFAULT_LIMIT_SEC;
@@ -143,6 +148,14 @@ function onTick() {
   }
 
   if (autoEndAt !== null && now() >= autoEndAt) {
+    // 终点台词可能还排在别的语音后面（例如刚做完避让任务、L_TASK_AVOID
+    // 还在播）。这种“等语音”的等待不该消耗结算宽限，否则到达句会被 5 秒
+    // 上限掐掉。等队列真正说完后再到点结算；没有 pendingEndLine 的场景
+    // （例如第 2 关的占位 reach）仍按原来的 5 秒。
+    if (pendingEndLine && (voice.isSpeaking() || voice.queueLength() > 0)) {
+      autoEndAt = now() + 1000;
+      return;
+    }
     autoEndAt = null;
     end();
   }
@@ -187,8 +200,12 @@ function bind() {
   // 只认 pendingEndLine，避免玩家中途的提示语把结算提前触发。
   offBus.push(bus.on(EVENTS.SPEAK_STARTED, (p) => {
     if (!running || !pendingEndLine || !p || p.lineId !== pendingEndLine) return;
-    // 台词开始播了，重新起算上限：排队等待的时间不该算在它头上
-    autoEndAt = now() + AUTO_END_MAX_MS;
+    // 台词开始播了，重新起算上限：排队等待的时间不该算在它头上。
+    // 上限要随音频时长走（voice 的 SPEAK_STARTED 带 durationMs）：
+    // S1 的 L_SIGN_SLIP 有 72 字（约 15–17s），固定 5s 会把终点台词放到一半就切去结算页。
+    // 没有 durationMs 的旧事件仍按 5000ms 兜底。
+    const durationMs = Number(p.durationMs);
+    autoEndAt = now() + Math.max(AUTO_END_MAX_MS, (Number.isFinite(durationMs) ? durationMs : 0) + 2000);
   }));
 
   offBus.push(bus.on(EVENTS.SPEAK_ENDED, (p) => {

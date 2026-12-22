@@ -45,6 +45,38 @@ let lastSpokenAt = 0;
 let lastSpokenId = null;
 let inited = false;
 
+/* ------------------------- 文字兜底（缺 mp3 时） ------------------------- */
+
+/**
+ * 缺 mp3 时给浏览器 TTS 念的台词文本：lineId -> text。
+ * 来自构建产物 content/lines.json（与 lines.csv 同源，由 tools/tts_build.py 写出）。
+ */
+let lineTexts = new Map();
+let lineTextsPromise = null;
+
+/** 文字 TTS 的兜底计时器（onend/onerror 不来时也要发 SPEAK_ENDED）。 */
+let ttsGuard = 0;
+
+function loadLineTexts() {
+  if (lineTextsPromise || typeof fetch !== 'function') {
+    return lineTextsPromise || Promise.resolve(lineTexts);
+  }
+  try {
+    lineTextsPromise = fetch('./content/lines.json', { cache: 'force-cache' })
+      .then((r) => (r && r.ok ? r.json() : {}))
+      .catch(() => ({}))
+      .then((j) => {
+        for (const [id, text] of Object.entries(j || {})) {
+          if (typeof text === 'string' && text) lineTexts.set(id, text);
+        }
+        return lineTexts;
+      });
+  } catch (_) {
+    lineTextsPromise = Promise.resolve(lineTexts);
+  }
+  return lineTextsPromise;
+}
+
 /* ------------------------- 初始化 ------------------------- */
 
 /**
@@ -73,6 +105,9 @@ export function init(audioContext = null) {
   bus.on(EVENTS.SPEAK, (p) => {
     if (p && p.lineId) speak(p.lineId, { priority: p.priority });
   });
+
+  // 文字兜底用的台词文本：异步拿，拿不到也不阻塞启动（缺 mp3 时只是没文本可念）。
+  loadLineTexts();
 
   inited = true;
 
@@ -108,6 +143,7 @@ export function attachContext(audioContext) {
  */
 export async function preload(ids) {
   if (!ctx) return { loaded: [], missing: [] };
+  loadLineTexts();
 
   const loaded = [];
   const failed = [];
@@ -251,21 +287,29 @@ function enqueue(lineId, priority) {
 function playNow(lineId, priority) {
   // ① 已加载：直接播
   const buf = buffers.get(lineId);
-  if (buf) return startBuffer(lineId, priority, buf);
+  if (buf) {
+    const started = startBuffer(lineId, priority, buf);
+    if (!started) drainQueue();
+    return started;
+  }
 
-  // ② 确认缺失（404 或解码失败）：只有这种才是真的"素材缺失"
+  // ② 确认缺失（404 或解码失败）：只有这种才是真的"素材缺失"。
+  //    走 text-aware 的浏览器 TTS 兜底：它会占住 current 并自己发 STARTED/ENDED。
   if (missing.has(lineId)) {
-    fallbackTts(lineId);
-    current = null;
-    drainQueue();
-    return false;
+    const started = fallbackTts(lineId, priority);
+    if (!started) { current = null; drainQueue(); }
+    return started;
   }
 
   // ③ 既没在缓冲区、也不在缺失名单 —— 说明它还没加载完，
   //    而不是不存在。以前这里直接当成缺失，于是对着一份确实存在的
   //    mp3 播「语音资源缺失，请检查素材文件」，玩家听到的是假报错。
   //    正确做法：等它加载完再播，加载期间占住 current 防止句子插队。
-  if (!ctx) { fallbackTts(lineId); return false; }
+  if (!ctx) {
+    const started = fallbackTts(lineId, priority);
+    if (!started) { current = null; drainQueue(); }
+    return started;
+  }
 
   const token = { lineId, priority, source: null, startedAt: 0, pending: true };
   current = token;
@@ -275,10 +319,12 @@ function playNow(lineId, priority) {
     current = null;
 
     if (ok) {
-      startBuffer(lineId, priority, buffers.get(lineId));
+      const started = startBuffer(lineId, priority, buffers.get(lineId));
+      if (!started) drainQueue();
     } else {
-      fallbackTts(lineId);
-      drainQueue();
+      // 缺 mp3：用 content/lines.json 的文本走浏览器 TTS（发 STARTED/ENDED）
+      const started = fallbackTts(lineId, priority);
+      if (!started) drainQueue();
     }
   });
 
@@ -287,7 +333,7 @@ function playNow(lineId, priority) {
 
 /** 真正起播一条已在缓冲区里的台词 */
 function startBuffer(lineId, priority, buf) {
-  if (!buf || !ctx) { fallbackTts(lineId); return false; }
+  if (!buf || !ctx) return fallbackTts(lineId, priority);
 
   const src = ctx.createBufferSource();
   src.buffer = buf;
@@ -308,10 +354,17 @@ function startBuffer(lineId, priority, buf) {
   } catch (err) {
     console.warn('[T5] 播放失败：', err);
     current = null;
-    return false;
+    try { src.disconnect(); } catch (_) {}
+    return fallbackTts(lineId, priority);
   }
 
-  emit(EVENTS.SPEAK_STARTED, { lineId, priority });
+  // durationMs：session 用它算 pendingEndLine 的等待上限（L_SIGN_SLIP 等长句不能被 5s 截断）。
+  // 只新增可选字段，lineId / priority 等既有字段不变。
+  emit(EVENTS.SPEAK_STARTED, {
+    lineId,
+    priority,
+    durationMs: Math.round((Number(buf.duration) || 0) * 1000)
+  });
   return true;
 }
 
@@ -323,28 +376,88 @@ function drainQueue() {
 }
 
 /**
- * 缺 mp3 时的兜底。
+ * 缺 mp3 时的文字兜底：读 content/lines.json 的台词文本，交给浏览器 speechSynthesis。
  *
- * 局限：mp3 里没有文本，所以浏览器 TTS 只能播一句通用提示。
- * 正因如此，台词必须预渲染 —— 也让 missingLines() 成为现场排查的入口。
+ * 以前这里只念一句「语音资源缺失，请检查素材文件。」，而且不发 SPEAK_STARTED/ENDED：
+ * story 自动推进、listening 的「语音毕」门、session 的 pendingEndLine 三条链都会断。
+ * 现在：
+ *   - 占住 current（isSpeaking() 为真），与正常 mp3 共用同一套队列 / 优先级 / 去重；
+ *   - 同步发 SPEAK_STARTED（带 durationMs 估算）；onend / onerror / 兜底计时器都会
+ *     发一次 SPEAK_ENDED 并 drainQueue；
+ *   - stopCurrent() 会 cancel() 并清掉计时器（被打断的句子故意不发 ENDED，与 mp3 一致）。
+ *
+ * 没有文本 / 没有 speechSynthesis（Node、无 TTS 的浏览器）时返回 false，由调用方继续队列。
  */
-function fallbackTts(lineId) {
-  console.warn(`[T5] 台词文件缺失：${lineId}.mp3 —— 已回退到浏览器 TTS（内容可能不准确）`);
+function fallbackTts(lineId, priority = PRIORITY.NARRATION) {
+  const text = lineTexts.get(lineId);
+  const synth = typeof window !== 'undefined' ? window.speechSynthesis : null;
+  const Utterance = (typeof window !== 'undefined' && window.SpeechSynthesisUtterance)
+    || (typeof globalThis !== 'undefined' && globalThis.SpeechSynthesisUtterance)
+    || null;
 
-  if (typeof window === 'undefined' || !window.speechSynthesis) return;
+  if (!text || !synth || typeof synth.speak !== 'function' || !Utterance) {
+    console.warn(`[T5] 缺 ${lineId}.mp3，且没有可用文本/浏览器 TTS`);
+    return false;
+  }
 
-  const u = new SpeechSynthesisUtterance('语音资源缺失，请检查素材文件。');
-  u.lang = 'zh-CN';
-  u.rate = 1.0;
-  try { window.speechSynthesis.speak(u); } catch (_) {}
+  // 中文 TTS 约 4 字/秒；估宽一点。session 会拿它算 pendingEndLine 的上限。
+  const durationMs = Math.max(1500, Math.round(text.length * 240 + 3000));
+  const token = { lineId, priority, source: null, startedAt: performance.now(), tts: true };
+  current = token;
+
+  let finished = false;
+  const finish = () => {
+    if (finished || current !== token) return;
+    finished = true;
+    clearTimeout(ttsGuard);
+    ttsGuard = 0;
+    current = null;
+    emit(EVENTS.SPEAK_ENDED, { lineId });
+    drainQueue();
+  };
+
+  try {
+    const u = new Utterance(text);
+    u.lang = 'zh-CN';
+    u.rate = 0.95;
+    u.onend = finish;
+    u.onerror = finish;
+    synth.speak(u);
+  } catch (err) {
+    console.warn('[T5] 浏览器 TTS 播放失败：', err);
+    if (current === token) current = null;
+    clearTimeout(ttsGuard);
+    ttsGuard = 0;
+    return false;
+  }
+
+  // 与 mp3 一致：同步发 STARTED（onstart 并不可靠）；durationMs 让 session 延长等待。
+  emit(EVENTS.SPEAK_STARTED, { lineId, priority, durationMs });
+  clearTimeout(ttsGuard);
+  ttsGuard = setTimeout(() => {
+    if (current !== token) return;
+    try { synth.cancel(); } catch (_) {}   // 超时兜底：别让上一句继续念到下一句上
+    finish();
+  }, Math.max(6000, 3000 + text.length * 250));
+  return true;
 }
 
 /** 停掉当前播报 */
 export function stopCurrent() {
   if (!current) return;
-  try { current.source.stop(); } catch (_) {}
-  try { current.source.disconnect(); } catch (_) {}
+  const cur = current;
+  // 先清 current：stop()/cancel() 触发的 onended 不该再发 SPEAK_ENDED（与旧行为一致）
   current = null;
+  if (cur.tts) {
+    clearTimeout(ttsGuard);
+    ttsGuard = 0;
+    try { window.speechSynthesis.cancel(); } catch (_) {}
+    return;
+  }
+  if (cur.source) {
+    try { cur.source.stop(); } catch (_) {}
+    try { cur.source.disconnect(); } catch (_) {}
+  }
 }
 
 /** 停止一切（含队列）。重开一局必须调用，否则会有上一局残留的播报。 */
@@ -385,7 +498,9 @@ export function debugState() {
     missing: missing.size,
     speaking: current ? current.lineId : null,
     queued: queue.length,
-    missingIds: Array.from(missing)
+    missingIds: Array.from(missing),
+    texts: lineTexts.size,
+    tts: !!(current && current.tts)
   };
 }
 

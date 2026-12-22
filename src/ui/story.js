@@ -20,10 +20,12 @@
 import { bus } from '../core/bus.js';
 import { EVENTS } from '../core/contracts.js';
 import * as a11y from './a11y.js';
+import * as voice from '../speech/voice.js';
 
 const STORIES = {
   dorm_to_teach: './content/story1.json',
-  braille_reading_room: './content/story321.json'
+  braille_reading_room: './content/story321.json',
+  sipailou_last_beat: './content/story3.json'
 };
 
 /* ------------------------- 状态 ------------------------- */
@@ -47,6 +49,11 @@ let resolveDone = null;
 let typing = 0;
 let fullLine = '';
 let shown = 0;
+let autoAdvanceTimer = 0;
+let currentVoiceId = null;
+let voiceDone = true;
+let pendingAdvance = false;
+let voiceGuard = 0;
 
 /* —— 开场剧情结束通知（给「字幕播完再播语音旁白」用）—— */
 let introFinishedFor = null;
@@ -69,6 +76,10 @@ export function init() {
   for (const sid of Object.keys(STORIES)) loadStory(sid);
 
   bus.on(EVENTS.SESSION_START, onSessionStart);
+
+  // 一句预录人声读完：若它仍是当前剧情句，稍等片刻就自动推进。
+  // 这既是纯音频玩家的主要推进方式，也避免了"读完还要再点一下"的空拍。
+  bus.on(EVENTS.SPEAK_ENDED, onSpeakEnded);
 }
 
 function ensureDom() {
@@ -209,6 +220,48 @@ function onSessionStart(p) {
   }, 0);
 }
 
+function onSpeakEnded(p) {
+  if (!active || !p || !currentVoiceId || p.lineId !== currentVoiceId) return;
+  currentVoiceId = null;
+  onVoiceDone();
+}
+
+function onVoiceDone() {
+  if (!active) return;
+  clearTimeout(voiceGuard);
+  voiceGuard = 0;
+  voiceDone = true;
+  clearAutoAdvance();
+  if (pendingAdvance) {
+    pendingAdvance = false;
+    goNext();
+    return;
+  }
+  autoAdvanceTimer = setTimeout(() => {
+    autoAdvanceTimer = 0;
+    if (active) goNext();
+  }, 480);
+}
+
+function clearAutoAdvance() {
+  if (autoAdvanceTimer) {
+    clearTimeout(autoAdvanceTimer);
+    autoAdvanceTimer = 0;
+  }
+}
+
+/** 把故事数据里的字符串 / {text, voice} 统一成可播放的条目。 */
+function normalizeLine(item) {
+  if (typeof item === 'string') return { text: item, voice: null };
+  if (item && typeof item === 'object') {
+    return {
+      text: item.text == null ? '' : String(item.text),
+      voice: typeof item.voice === 'string' && item.voice ? item.voice : null
+    };
+  }
+  return { text: '', voice: null };
+}
+
 function resolveIntroWaiters(sceneId) {
   const list = introWaiters.get(sceneId) || [];
   introWaiters.delete(sceneId);
@@ -243,7 +296,7 @@ function play(lines, storyData = null) {
 
   return new Promise((resolve) => {
     active = true;
-    queue = lines.map((l) => String(l || ''));
+    queue = lines.map(normalizeLine);
     idx = 0;
     resolveDone = resolve;
     currentData = storyData;
@@ -257,7 +310,14 @@ function play(lines, storyData = null) {
 function renderLine() {
   if (!textEl) return;
 
-  fullLine = queue[idx] || '';
+  clearAutoAdvance();
+  clearTimeout(voiceGuard);
+  voiceGuard = 0;
+  pendingAdvance = false;
+  const item = queue[idx] || { text: '', voice: null };
+  fullLine = item.text;
+  currentVoiceId = item.voice;
+  voiceDone = !item.voice;
   shown = 0;
   textEl.textContent = '';
 
@@ -267,7 +327,9 @@ function renderLine() {
     ? a11y.prefersReducedMotion()
     : false;
 
-  if (reduced || fullLine.length === 0) {
+  // 有预录人声的句子不做逐字动画：屏幕上的字一出现就开始播，
+  // 语音结束自动翻页；没有语音的句子仍沿用原来的逐字 + 点击体验。
+  if (reduced || fullLine.length === 0 || item.voice) {
     textEl.textContent = fullLine;
   } else {
     // 逐字出现（点击类交互游戏的手感）；点一下会立刻补全
@@ -283,8 +345,37 @@ function renderLine() {
 
   if (progressEl) progressEl.textContent = `${idx + 1} / ${queue.length}`;
 
-  // 读屏用户同样能听到这一句（只播完整的一句，不念逐字动画）
-  try { a11y.announce(fullLine); } catch (_) {}
+  let audioReady = false;
+  try { audioReady = !!(voice.debugState && voice.debugState().ready); } catch (_) {}
+
+  if (item.voice && audioReady) {
+    // 有游戏人声时不再同时 aria-live 读屏，避免同一句被读两遍。
+    try {
+      voice.speak(item.voice, { priority: voice.PRIORITY.NARRATION });
+    } catch (err) {
+      console.warn('[story] 剧情语音播放失败：', err);
+    }
+    // mp3 / TTS 都不回 SPEAK_ENDED 时也能继续；按字数估一个上限。
+    // 与 voice.js 的 TTS 兜底估时保持一致；mp3 正常时 SPEAK_ENDED 会提前清掉它。
+    const guardMs = Math.max(6000, 3000 + fullLine.length * 250);
+    voiceGuard = setTimeout(() => {
+      voiceGuard = 0;
+      if (active && currentVoiceId === item.voice) {
+        try { voice.stopCurrent(); } catch (_) {}
+        currentVoiceId = null;
+        onVoiceDone();
+      }
+    }, guardMs);
+  } else {
+    // 有 voice 但没有可用音频：仍让读屏把全文读完；不要再等一个永远不会来的
+    // SPEAK_ENDED（否则空格会被 pendingAdvance 吃掉，玩家只能跳过整段）。
+    if (item.voice) {
+      currentVoiceId = null;
+      voiceDone = true;
+    }
+    // 没有可用音频时仍要让读屏用户拿到全文；有 voice 但音频未就绪也走这里。
+    try { a11y.announce(fullLine); } catch (_) {}
+  }
 }
 
 function advance() {
@@ -298,6 +389,23 @@ function advance() {
     return;
   }
 
+  // 有语音且还没读完：只记下“想快进”，不截断当前语音。
+  // 语音结束后会立刻 goNext；整段跳过用 Esc / 跳过剧情。
+  if (currentVoiceId && !voiceDone) {
+    pendingAdvance = true;
+    return;
+  }
+
+  clearAutoAdvance();
+  goNext();
+}
+
+function goNext() {
+  clearTimeout(voiceGuard);
+  voiceGuard = 0;
+  currentVoiceId = null;
+  voiceDone = true;
+  pendingAdvance = false;
   idx += 1;
   if (idx >= queue.length) {
     finish();
@@ -312,6 +420,13 @@ function finish() {
   active = false;
   clearInterval(typing);
   typing = 0;
+  clearAutoAdvance();
+  clearTimeout(voiceGuard);
+  voiceGuard = 0;
+  currentVoiceId = null;
+  voiceDone = true;
+  pendingAdvance = false;
+  try { voice.stopAll(); } catch (_) {}
   if (root) root.classList.remove('on');
 
   const done = resolveDone;
@@ -327,6 +442,7 @@ function onKeyDown(e) {
   if (e.code === 'Escape') {
     e.preventDefault();
     e.stopImmediatePropagation();
+    clearAutoAdvance();
     finish();
     return;
   }
@@ -369,6 +485,28 @@ export function isActive() {
   return active;
 }
 
+/** 该场景是否有剧情文本（入场的旧旁白 / 读屏播报不应与它重叠）。 */
+export function hasStoryFor(sceneId) {
+  return Object.prototype.hasOwnProperty.call(STORIES, sceneId);
+}
+
+/** 某场景剧情里引用的全部预录人声 id（给 main.preloadVoice 用）。 */
+export function voiceLineIds(sceneId) {
+  return loadStory(sceneId).then((d) => {
+    if (!d) return [];
+    return Array.from(new Set(
+      [...(d.intro || []), ...(d.outro || [])]
+        .map(normalizeLine)
+        .map((x) => x.voice)
+        .filter(Boolean)
+    ));
+  });
+}
+
 export function debugState() {
-  return { active, idx, total: queue.length, typing: !!typing, sceneId: currentData ? currentData.sceneId : null };
+  return {
+    active, idx, total: queue.length, typing: !!typing,
+    sceneId: currentData ? currentData.sceneId : null,
+    voiceId: currentVoiceId, voiceDone, pendingAdvance
+  };
 }

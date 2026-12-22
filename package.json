@@ -1,11 +1,11 @@
 {
   "name": "ai-ty-blind-campus",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "type": "module",
-  "description": "盲盒校园：暗夜探险 —— 纯音频驱动的无障碍互动游戏（含双模态声音辅助显示）",
+  "description": "循声而至 —— 纯音频驱动的无障碍互动游戏（三关剧情版，含双模态声音辅助显示）",
   "scripts": {
-    "test": "node --test tests/sound-config.test.js tests/sound-event-bus.test.js tests/blind-path-classifier.test.js tests/subtitle-list.test.js tests/soundprint-renderer.test.js tests/dual-mode.test.js tests/sound-event-adapter.test.js tests/braille-chart.test.js tests/braille-signs.test.js tests/touch.test.js",
-    "test:coverage": "node --experimental-test-coverage --test tests/sound-config.test.js tests/sound-event-bus.test.js tests/blind-path-classifier.test.js tests/subtitle-list.test.js tests/soundprint-renderer.test.js tests/dual-mode.test.js tests/sound-event-adapter.test.js tests/braille-chart.test.js tests/braille-signs.test.js tests/touch.test.js"
+    "test": "node --test tests/sound-config.test.js tests/sound-event-bus.test.js tests/blind-path-classifier.test.js tests/subtitle-list.test.js tests/soundprint-renderer.test.js tests/dual-mode.test.js tests/sound-event-adapter.test.js tests/braille-chart.test.js tests/braille-signs.test.js tests/touch.test.js tests/listening.test.js tests/session-regression.test.js",
+    "test:coverage": "node --experimental-test-coverage --test tests/sound-config.test.js tests/sound-event-bus.test.js tests/blind-path-classifier.test.js tests/subtitle-list.test.js tests/soundprint-renderer.test.js tests/dual-mode.test.js tests/sound-event-adapter.test.js tests/braille-chart.test.js tests/braille-signs.test.js tests/touch.test.js tests/listening.test.js tests/session-regression.test.js"
   }
 }

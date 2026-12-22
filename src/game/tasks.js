@@ -191,7 +191,12 @@ function onIntent(intent) {
   if (!intent || intent.name !== INTENTS.READ_SIGN || !lastPos) return;
 
   const sign = scene.nearestSign(lastPos, READ_RADIUS);
-  if (!sign) return;
+  if (!sign) {
+    // 不要静默：纯音频玩家按了「读牌」却没有任何反馈，会以为按键坏了。
+    // S_NO_SIGN 早已预渲染，这个分支以前漏了接线。
+    emit(EVENTS.SPEAK, { lineId: 'S_NO_SIGN', priority: 1 });
+    return;
+  }
 
   // 盲文告示牌：不能念中文（那等于直接把答案念出来），也不立刻完成任务。
   // 交给 braille-signs 打开「盲文点阵 + 3 选 1」面板；

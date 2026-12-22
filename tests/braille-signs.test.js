@@ -39,7 +39,10 @@ import { encodeBraille } from '../src/ui/braille-chart.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const scene1 = JSON.parse(readFileSync(resolve(HERE, '../content/scene1.json'), 'utf8'));
-const signs = scene1.signs;
+const allSigns = scene1.signs;
+// 三关版在 scene1 新增了一张非盲文的「夜间借阅条」告示牌（sign_slip）；
+// 只把带 braille 字段的三块告示牌送入盲文答题测试。
+const signs = allSigns.filter(isBrailleSign);
 
 /** 小而稳的带种子 PRNG，用来证明「洗牌不是永远同一个位置」。 */
 function mulberry32(seed) {
@@ -56,6 +59,10 @@ function mulberry32(seed) {
 /* ------------------------- 场景数据 ------------------------- */
 
 test('scene1：3 块告示牌都有盲文拼音（非汉字）与中文原意', () => {
+  assert.equal(allSigns.length, 4);
+  const slip = allSigns.find((s) => s.id === 'sign_slip');
+  assert.ok(slip && !isBrailleSign(slip), '第三关剧情用的 sign_slip 仍是普通读牌，不进入盲文答题');
+  assert.equal(slip.line, 'L_SIGN_SLIP');
   assert.equal(signs.length, 3);
   assert.deepEqual(signs.map((s) => s.id), ['sign_guide', 'sign_bikes', 'sign_corner']);
 

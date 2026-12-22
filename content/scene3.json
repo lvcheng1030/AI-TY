@@ -1,0 +1,114 @@
+{
+  "id": "sipailou_last_beat",
+  "title": "四牌楼 · 最后一拍",
+  "duration": [150, 600],
+  "start": { "x": 0, "z": 0, "heading": 0 },
+  "tiles": [
+    { "type": "tactile", "points": [[0, 0], [0, -42], [-20, -42], [-20, -56], [-49, -56]], "width": 1.2 },
+    { "type": "concrete", "rect": [-7, -42, 14, 46] },
+    { "type": "concrete", "rect": [-22, -49.5, 36, 7.5] },
+    { "type": "grass", "rect": [7.8, -40, 10, 30] },
+    { "type": "grass", "rect": [-24.6, -55.4, 7, 13.2] },
+    { "type": "grass", "rect": [-49.6, -62.9, 32.2, 8.4] }
+  ],
+  "obstacles": [
+    { "id": "gate_w", "rect": [-4.2, 1.0, 1.0, 1.0], "sfx": "blocked" },
+    { "id": "gate_e", "rect": [3.2, 1.0, 1.0, 1.0], "sfx": "blocked" },
+    { "id": "gate_back", "rect": [-4.2, 2.3, 8.4, 0.5], "sfx": "blocked" },
+    { "id": "hedge_w", "rect": [-7.7, -41.0, 0.7, 38.0], "sfx": "blocked" },
+    { "id": "hedge_e", "rect": [7.0, -41.0, 0.7, 38.0], "sfx": "blocked" },
+    { "id": "mengfang", "rect": [-17.0, -36.0, 9.0, 14.0], "sfx": "blocked" },
+    { "id": "plane_1", "rect": [3.6, -8.3, 0.6, 0.6], "sfx": "blocked" },
+    { "id": "plane_2", "rect": [-3.6, -14.0, 0.6, 0.6], "sfx": "blocked" },
+    { "id": "barrier", "rect": [-1.1, -20.6, 2.2, 1.2], "sfx": "blocked" },
+    { "id": "barrier_w", "rect": [-7.0, -22.2, 3.9, 4.0], "sfx": "blocked" },
+    { "id": "barrier_e", "rect": [3.1, -22.2, 3.9, 4.0], "sfx": "blocked" },
+    { "id": "plane_3", "rect": [3.6, -28.5, 0.6, 0.6], "sfx": "blocked" },
+    { "id": "plane_4", "rect": [-3.6, -35.0, 0.6, 0.6], "sfx": "blocked" },
+    { "id": "hall", "rect": [-7.5, -59.0, 15.0, 9.5], "sfx": "blocked" },
+    { "id": "hedge_wlane_w", "rect": [-25.0, -54.5, 0.7, 13.0], "sfx": "blocked" },
+    { "id": "garden_wlane", "rect": [-17.6, -54.4, 4.0, 6.5], "sfx": "blocked" },
+    { "id": "hedge_nw_s", "rect": [-49.5, -54.6, 28.0, 0.7], "sfx": "blocked" },
+    { "id": "hedge_nw_n", "rect": [-50.0, -62.6, 42.5, 0.7], "sfx": "blocked" },
+    { "id": "pine", "rect": [-31.4, -58.8, 1.8, 1.6], "sfx": "blocked" },
+    { "id": "meian", "rect": [-44.0, -61.4, 5.5, 4.2], "sfx": "blocked" },
+    { "id": "kerb_west", "rect": [-52.0, -62.0, 0.5, 12.0], "sfx": "blocked" }
+  ],
+  "emitters": [
+    { "id": "e_gate_traffic", "pos": [11, -2], "audio": "traffic_low", "loop": true, "gain": 0.3 },
+    { "id": "e_ave_wind_a", "pos": [3.4, -12], "audio": "wind", "loop": true, "gain": 0.28 },
+    { "id": "e_ave_wind_b", "pos": [-3.4, -30], "audio": "wind", "loop": true, "gain": 0.26 },
+    { "id": "e_spring", "pos": [2.6, -46.5], "audio": "spring_drip", "loop": true, "gain": 0.28 },
+    { "id": "e_pine", "pos": [-30.5, -57.9], "audio": "wind", "loop": true, "gain": 0.14 },
+    { "id": "e_meian", "pos": [-40.5, -58.4], "audio": "wind", "loop": true, "gain": 0.12 },
+    { "id": "e_west_traffic_a", "pos": [-55.5, -53.5], "audio": "traffic_low", "loop": true, "gain": 0.42 },
+    { "id": "e_west_traffic_b", "pos": [-55.5, -59.0], "audio": "traffic_low", "loop": true, "gain": 0.36 }
+  ],
+  "signs": [
+    { "id": "sign_gate", "pos": [2.2, -3.5], "facing": 270, "line": "L_S3_GATE" },
+    { "id": "sign_motto", "pos": [-2.2, -11.5], "facing": 90, "line": "L_S3_MOTTO" },
+    { "id": "sign_mengfang", "pos": [-3.0, -27.5], "facing": 90, "line": "L_S3_MENGFANG" },
+    { "id": "sign_spring", "pos": [2.0, -35.5], "facing": 270, "line": "L_S3_SPRING" },
+    { "id": "sign_hall", "pos": [3.4, -42.6], "facing": 270, "line": "L_S3_HALL" },
+    { "id": "sign_pine", "pos": [-28.7, -57.1], "facing": 180, "line": "L_S3_PINE" },
+    { "id": "sign_meian", "pos": [-40.0, -57.0], "facing": 180, "line": "L_S3_MEIAN" },
+    { "id": "sign_west", "pos": [-49.2, -55.0], "facing": 180, "line": "L_S3_WEST" }
+  ],
+  "tasks": [
+    { "id": "bypass_barrier", "type": "avoid", "obstacleId": "barrier", "line": "L_TASK_BARRIER" },
+    { "id": "listen_echo", "type": "reach", "target": [999, 999], "radius": 0.5, "line": "L_TASK_ECHO" },
+    { "id": "listen_wind", "type": "reach", "target": [999, 999], "radius": 0.5, "line": "L_TASK_WIND" },
+    { "id": "listen_beat", "type": "reach", "target": [999, 999], "radius": 0.5, "line": "L_TASK_BEAT" },
+    { "id": "write_last_page", "type": "reach", "target": [999, 999], "radius": 0.5, "line": "L_S3_RECORD" }
+  ],
+  "listening": {
+    "stamps": [
+      {
+        "id": "echo",
+        "taskId": "listen_echo",
+        "signId": "sign_hall",
+        "zone": { "pos": [0, -42], "radius": 5.0 },
+        "trigger": { "type": "cane_facing", "target": [0, -54.25], "halfAngleDeg": 180 },
+        "fx": { "audio": "hall_echo", "ms": 6800, "pos": [0, -48.5], "gain": 0.6 },
+        "lines": { "zone": "L_S3_ZONE_HALL", "done": "L_TASK_ECHO", "retry": "L_S3_HINT_ECHO" },
+        "retryAfterMs": 5000
+      },
+      {
+        "id": "wind",
+        "taskId": "listen_wind",
+        "signId": "sign_pine",
+        "zone": { "pos": [-29.5, -56], "radius": 5.0 },
+        "trigger": { "type": "stand_still", "holdMs": 1000, "forbidObstacle": "pine", "forbidLine": "L_S3_DONT_KNOCK" },
+        "fx": { "audio": "pine_hollow", "ms": 8000, "pos": [-30.5, -57.9], "gain": 0.6 },
+        "lines": { "zone": "L_S3_ZONE_PINE", "done": "L_TASK_WIND", "retry": "L_S3_HINT_WIND" },
+        "retryAfterMs": 5000
+      },
+      {
+        "id": "beat",
+        "taskId": "listen_beat",
+        "signId": "sign_meian",
+        "zone": { "pos": [-40, -56], "radius": 4.0 },
+        "trigger": { "type": "beat_answer", "fxMs": 6800, "answerFx": "meian_last_beat" },
+        "fx": { "audio": "meian_beats", "ms": 6800, "pos": [-40.5, -58.4], "gain": 0.62 },
+        "lines": { "zone": "L_S3_ZONE_MEIAN", "done": "L_TASK_BEAT", "retry": "L_S3_HINT_BEAT" },
+        "retryAfterMs": 5000
+      }
+    ],
+    "hints": [
+      { "id": "barrier", "pos": [0, -17.5], "radius": 4.0, "line": "L_S3_HINT_BARRIER" }
+    ],
+    "allDoneLine": "L_S3_ALL_STAMPS",
+    "westGate": {
+      "signId": "sign_west",
+      "taskId": "write_last_page",
+      "zone": { "pos": [-49, -56], "radius": 4.5 },
+      "zoneLine": "L_S3_ZONE_WEST",
+      "greenFx": "crossing_green",
+      "outro": "sipailou_last_beat",
+      "missingLine": "L_S3_WEST_MISSING",
+      "missing": { "echo": "L_S3_MISS_ECHO", "wind": "L_S3_MISS_WIND", "beat": "L_S3_MISS_BEAT" },
+      "recordFx": "record_click",
+      "recordLine": "L_S3_RECORD"
+    }
+  }
+}

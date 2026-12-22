@@ -22,6 +22,7 @@ import * as probe from './audio/probe.js';
 // —— T2 移动 / 碰撞 / 场景 ——
 import * as player from './world/player.js';
 import * as scene from './world/scene.js';
+import * as collision from './world/collision.js';
 // —— T4 语音识别与意图 ——
 import * as asr from './speech/asr.js';
 import * as nlu from './nlu/intents.js';
@@ -45,6 +46,8 @@ import * as readingRoom from './world/readingRoom.js';
 import * as horror from './game/horror.js';
 // —— 盲文关卡 ——
 import * as braille from './game/braille.js';
+// —— 第三关听点（四牌楼：三枚听印 + 西门终章门控）——
+import * as listening from './game/listening.js';
 // —— 盲文对照表（H 键；主关卡盲文告示牌答题时自己对照用）——
 import * as brailleChart from './ui/braille-chart.js';
 // —— 主关卡告示牌：盲文点阵 + 3 选 1 答题 ——
@@ -92,13 +95,17 @@ function boot() {
     perf.init({ overlay: !!perfOverlay });
   } catch (_) {}
 
-  // 1) 界面与无障碍先行：后面所有模块都可能要播报或切换屏幕
-  screens.init();
+  // 1) 无障碍最先：后面所有模块都可能要播报或切换屏幕
   a11y.init();
 
   // 1.1) 321 剧情字幕：点击推进，剧情期间吃掉键盘。
-  //      放在 braille 之前初始化，保证它的捕获阶段监听先于其它模块。
+  //      必须放在 screens.init() 之前：它的 window 捕获监听先注册，
+  //      剧情中按 Esc 就不会落到 screens 的「全局 Esc = 提前结算」上
+  //      （screens 里另有 story.isActive() 守卫，两层保险）。
   story.init();
+
+  // 1.2) 界面与键盘闸门
+  screens.init();
 
   // 1.5) 敲杖声波：敲一下才荡开一圈光，命中的东西浮出一小段轮廓。
   //      刻意做得很淡 —— 这是给旁观者看的回显，不是给玩家用的雷达。
@@ -139,8 +146,23 @@ function boot() {
   //       附近有告示牌 → 走读牌；否则摸最近的障碍物并播报触感。
   touch.init();
 
+  // 2.73) 第三关听点（场景带 listening 字段时生效；S1/S2/隐藏关自动休眠）
+  //       三听点 + 西门终章门控在 listening.js 里，这里只做接线。
+  listening.init();
+
   // 2.75) 语音指令回应层：接上「我在哪 / 走快点 / 走慢点 / 看看前面 / 再说一遍」
   responder.init();
+
+  // 2.76) 任何切图（初次载入、隐藏关进入/返回）后刷新碰撞体。
+  //       隐藏关的 bug：horror.enter()/reset() 只 scene.load + emit，而
+  //       collision.loadObstacles 原本只在 player.init()（有 inited 守卫）里调一次，
+  //       于是隐藏关仍沿用场景 1 的 bikes 障碍。订阅 SCENE_LOADED 一并修掉。
+  //       顺带：若音频早于场景解锁，这里补一次台词预载（见 preloadVoice 的注释）。
+  bus.on(EVENTS.SCENE_LOADED, () => {
+    const c = scene.getCurrent();
+    collision.loadObstacles(c ? c.obstacles : []);
+    if (audio.isReady()) preloadVoice();
+  });
 
   // 2.8) 双模态环境声音显示（默认 v2，?sound=legacy 用旧版；各自开关：
   //      v2 Alt+1/2/3/4，legacy V/B/N/M）
@@ -321,12 +343,17 @@ const EVENTS_TO_UNLOCK = ['pointerdown', 'keydown', 'touchstart'];
 /**
  * 预加载本次要用到的台词。
  *
- * id 来源有两处，都必须覆盖：
+ * id 来源都必须覆盖：
  *   1. 场景数据里引用的（signs[].line、tasks[].line）
  *   2. 系统提示（偏离、碰撞、敲杖反馈、降级提示）
+ *   3. 第三关听点（listening.voiceLineIds）与 S3 的 7 条方位台词
+ *   4. 本关剧情 intro/outro 的逐句人声（story.voiceLineIds）
  *
  * 只加载用得到的，而不是把 assets/voice 全部拉下来 ——
  * 场景变多后全量加载会拖慢启动。
+ *
+ * 调用时机：音频解锁时（audio.init 成功）与 SCENE_LOADED 时（若音频已就绪）。
+ * 两者谁先到都可能：只有解锁时场景还没载入 → 先载系统句，SCENE_LOADED 再补一次全量。
  */
 async function preloadVoice() {
   const ids = new Set([
@@ -341,6 +368,18 @@ async function preloadVoice() {
   if (s) {
     for (const sign of s.signs) if (sign.line) ids.add(sign.line);
     for (const task of s.tasks) if (task.line) ids.add(task.line);
+
+    // 第三关听点引用的全部台词（听点牌文、zone/done/retry/缺章/录音/禁敲…）
+    for (const id of listening.voiceLineIds()) ids.add(id);
+
+    // 「我在哪」在第三关按区域换 7 条 S3_WHERE_*（responder.whereLine）
+    for (const id of responder.S3_WHERE_IDS || []) ids.add(id);
+
+    // 本关剧情（intro + outro）逐句人声：story3 的 L_S3_GREEN / L_S3_OUT_* 不在
+    // listening.voiceLineIds() 里，必须从这里进预载（fetch 失败时返回 []，不抛）。
+    try {
+      for (const id of await story.voiceLineIds(s.id)) ids.add(id);
+    } catch (_) {}
   }
 
   // E 键「触摸」的 7 条预渲染台词（S_TOUCH_*）：和系统提示一起预载，
@@ -432,6 +471,9 @@ function startLoop() {
 
       // 盲文关卡：靠近盲文牌/门禁的提示与交互
       braille.update(dt, p);
+
+      // 第三关听点：三枚听印的计时/门控 + 西门终章（只读 update 的 clock，不用定时器）
+      listening.update(dt, p);
 
       // 阅览室环境声：翻书、写字
       readingRoom.update(dt, p);

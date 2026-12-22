@@ -34,12 +34,30 @@ const STEP_PROFILE = {
 
 /** 素材清单（相对 assets/）。有则用，无则合成兜底。 */
 export const MANIFEST = Object.freeze({
-  amb: ['traffic_low', 'crowd', 'wind', 'bike_bell'],
-  sfx: ['blocked', 'success', 'hint']
+  amb: ['traffic_low', 'crowd', 'wind', 'bike_bell', 'spring_drip'],
+  sfx: ['blocked', 'success', 'hint', 'hall_echo', 'pine_hollow', 'meian_beats',
+        'meian_last_beat', 'crossing_green', 'record_click']
 });
 
 const BASE = './assets';
-const EXT = '.mp3';
+const MP3_EXT = '.mp3';
+const WAV_EXT = '.wav';
+
+/**
+ * 第三关新音效（assets/_audio_src/make_sfx.py 合成）是 WAV；
+ * 原有素材保持 mp3 不动。名字不在表里时仍按 .mp3 找。
+ */
+const WAV_NAMES = new Set([
+  'spring_drip', 'hall_echo', 'pine_hollow', 'meian_beats',
+  'meian_last_beat', 'crossing_green', 'record_click'
+]);
+
+/** 一个名字的候选地址：先按约定扩展名，再兜底另一种（mp3 ⇄ wav 都兼容）。 */
+function audioUrls(dir, name) {
+  const primary = WAV_NAMES.has(name) ? WAV_EXT : MP3_EXT;
+  const fallback = primary === WAV_EXT ? MP3_EXT : WAV_EXT;
+  return [`${BASE}/${dir}/${name}${primary}`, `${BASE}/${dir}/${name}${fallback}`];
+}
 
 /**
  * 阅览室里的一次性环境声：翻书、写字。
@@ -73,19 +91,23 @@ export async function preload(ctx) {
 }
 
 async function loadOne(ctx, dir, name) {
-  const url = `${BASE}/${dir}/${name}${EXT}`;
-  try {
-    const res = await fetch(url, { cache: 'force-cache' });
-    if (!res.ok) { missingSet.add(name); return { ok: false, name }; }
-    const arr = await res.arrayBuffer();
-    const buf = await decode(ctx, arr);
-    if (!buf) { missingSet.add(name); return { ok: false, name }; }
-    buffers.set(name, buf);
-    return { ok: true, name };
-  } catch (_) {
-    missingSet.add(name);
-    return { ok: false, name };
+  // .wav 与 .mp3 都试：约定扩展名优先，失败（404 或解码失败）再换另一种。
+  for (const url of audioUrls(dir, name)) {
+    try {
+      const res = await fetch(url, { cache: 'force-cache' });
+      if (!res.ok) continue;
+      const arr = await res.arrayBuffer();
+      const buf = await decode(ctx, arr);
+      if (!buf) continue;
+      buffers.set(name, buf);
+      missingSet.delete(name);
+      return { ok: true, name };
+    } catch (_) {
+      // 这个地址不可用，换下一种扩展名再试
+    }
   }
+  missingSet.add(name);
+  return { ok: false, name };
 }
 
 /**

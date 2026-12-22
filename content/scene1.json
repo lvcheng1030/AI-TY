@@ -49,11 +49,12 @@
       "braille": "ci chu shi mang dao",
       "answer": "此处是盲道",
       "hint": "先对第一个词 CI CHU —— 是「此处」。"
-    }
+    },
+    { "id": "sign_slip", "pos": [-15.2, -22.0], "facing": 180, "line": "L_SIGN_SLIP" }
   ],
   "tasks": [
     { "id": "bypass_bikes", "type": "avoid", "obstacleId": "bikes", "line": "L_TASK_AVOID" },
     { "id": "read_bikes_sign", "type": "read", "signId": "sign_bikes" },
-    { "id": "reach_teach", "type": "reach", "target": [-15, -23], "radius": 4, "line": "L_TASK_01" }
+    { "id": "reach_teach", "type": "reach", "target": [-15, -23], "radius": 4, "line": "L_SIGN_SLIP" }
   ]
 }
