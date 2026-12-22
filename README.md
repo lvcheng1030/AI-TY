@@ -4,6 +4,8 @@
 
 > 与其告诉玩家盲道很重要，不如让他在黑暗里自己走一次。
 
+**🎮 在线直接玩：** <https://lvcheng1030.github.io/AI-TY/> — 无需安装，浏览器直接运行；建议戴耳机。三关直达：<https://lvcheng1030.github.io/AI-TY/?scene=scene2> · <https://lvcheng1030.github.io/AI-TY/?scene=scene3>
+
 ## 三关
 
 | 关 | 标题 | 地图 | 这一关做什么 | 交给下一关 |
