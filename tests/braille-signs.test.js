@@ -61,7 +61,7 @@ test('scene1：3 块告示牌都有盲文拼音（非汉字）与中文原意', 
 
   for (const sign of signs) {
     assert.ok(isBrailleSign(sign), `${sign.id} 应带 braille`);
-    assert.match(sign.braille, /^[A-Z0-9 ]+$/, `${sign.id} 的 braille 应是大写拼音/数字/空格`);
+    assert.match(sign.braille, /^[A-Za-z0-9 ]+$/, `${sign.id} 的 braille 应是大写/小写拼音/数字/空格`);
     assert.ok(!/[\u4e00-\u9fff]/.test(sign.braille), `${sign.id} 的 braille 不能夹汉字`);
     assert.ok(sign.braille.includes(' '), `${sign.id} 的 braille 应空格分词`);
 
@@ -227,11 +227,14 @@ test('encodeBraille 集成：三块牌的拼音/数字 → 非空点阵，词数
     assert.equal(cells.length, words.length, `${sign.id}：编码后的词数应与原文一致`);
     assert.equal(countBrailleCells(encoded), cells.reduce((n, w) => n + w.length, 0));
 
-    // braille-chart 约定：每个大写字母前加一个大写符（2 格）；
+    // braille-chart 约定：大写字母前加一个大写符（2 格）；小写字母就是 1 格；
     // 连续数字串只加一次数字符（1 格 + 位数）；空格不占格。
+    // 牌面已统一改成小写拼音（降难度：不再每格带 ⠠ 大写符，格数约砍一半）。
     for (let i = 0; i < words.length; i++) {
       const w = words[i];
-      const expected = /^\d+$/.test(w) ? 1 + w.length : 2 * w.length;
+      const expected = /^\d+$/.test(w)
+        ? 1 + w.length
+        : [...w].reduce((n, ch) => n + (/[A-Z]/.test(ch) ? 2 : 1), 0);
       assert.equal(cells[i].length, expected, `${sign.id} 第 ${i + 1} 个词「${w}」的格数`);
     }
 
@@ -244,10 +247,11 @@ test('encodeBraille 集成：三块牌的拼音/数字 → 非空点阵，词数
     }
   }
 
-  // 「50 M」这一块同时含数字与字母：必须出现数字符与字母
+  // 「50 M」这一块同时含数字与字母：必须出现数字符与字母；牌面全小写 → 不再有大写符
   const guideEncoded = encodeBraille(signs.find((s) => s.id === 'sign_guide').braille);
   assert.ok(guideEncoded.includes('⠼'), '50 应编码出数字符 ⠼');
-  assert.ok(guideEncoded.includes('⠠'), '大写字母应带大写符 ⠠');
+  assert.ok(!guideEncoded.includes('⠠'), '小写拼音牌面不应再有大写符 ⠠（降难度）');
+  assert.ok(/[a-z]/.test(signs.find((s) => s.id === 'sign_guide').braille), '牌面应是小写拼音');
 });
 
 /* ------------------------- 自动关闭距离 ------------------------- */

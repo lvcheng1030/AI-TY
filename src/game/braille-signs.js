@@ -62,6 +62,8 @@ let correctIndex = -1;
 let solved = false;
 let attempts = 0;
 let closeTimer = null;
+let hintTimer = 0;
+let hintShown = false;
 let lastLive = '';
 
 const offBus = [];
@@ -327,6 +329,11 @@ export function openForSign(sign) {
   solved = false;
   attempts = 0;
 
+  // 降难度：开局 25 秒还没答出来 → 自动给一条「先对第一个词」的提示
+  hintShown = false;
+  clearHintTimer();
+  hintTimer = setTimeout(() => { hintTimer = 0; showHint(); }, HINT_AFTER_MS);
+
   let encoded = '';
   try {
     encoded = encodeBraille(String(sign.braille));
@@ -370,6 +377,8 @@ export function closePanel(opts = {}) {
   const wasOpen = isPanelOpen();
 
   clearCloseTimer();
+  clearHintTimer();
+  hintShown = false;
   openSign = null;
   options = [];
   correctIndex = -1;
@@ -402,6 +411,28 @@ function clearCloseTimer() {
     clearTimeout(closeTimer);
     closeTimer = null;
   }
+}
+
+/* ------------------------- 提示（降难度） ------------------------- */
+
+/** 答错一次、或 25 秒还没答出来 → 给一条「先对第一个词」的部位提示。 */
+const HINT_AFTER_MS = 25000;
+
+function clearHintTimer() {
+  if (hintTimer) { clearTimeout(hintTimer); hintTimer = 0; }
+}
+
+function hintText() {
+  return (openSign && typeof openSign.hint === 'string' && openSign.hint) ||
+    '按 H 打开盲文对照表，一个词一个词对。';
+}
+
+function showHint() {
+  if (!openSign || solved || hintShown) return;
+  hintShown = true;
+  clearHintTimer();
+  setFeedback(`提示：${hintText()}`, '');
+  live(`提示：${hintText()}`);
 }
 
 /* ------------------------- 渲染 ------------------------- */
@@ -502,6 +533,7 @@ export function choose(index) {
 
   if (index === correctIndex) {
     solved = true;
+    clearHintTimer();
     for (const b of buttons) {
       b.disabled = true;
       b.classList.remove('wrong');
@@ -527,9 +559,11 @@ export function choose(index) {
     chosen.classList.add('wrong');
     chosen.dataset.wrong = '1';
   }
-  setFeedback('不对，再对照一下', 'bad');
+  // 答错一次就给出「先对第一个词」的部位提示（降难度）
+  if (!hintShown) { hintShown = true; clearHintTimer(); }
+  setFeedback(`不对，再对照一下。提示：${hintText()}`, 'bad');
   if (closeHintEl) closeHintEl.textContent = '数字键 1 / 2 / 3 或点击选项再选一次 · Esc 关闭';
-  live('不对，再对照一下。按 H 可以打开盲文对照表，再试一次。');
+  live(`不对，再对照一下。提示：${hintText()}`);
   return false;
 }
 

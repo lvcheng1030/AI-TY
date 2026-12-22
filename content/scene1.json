@@ -28,24 +28,27 @@
       "pos": [1.0, -2.5],
       "facing": 270,
       "line": "L_SIGN_02",
-      "braille": "WU ZHANG AI TONG DAO QIAN FANG 50 M",
-      "answer": "无障碍通道，前方五十米"
+      "braille": "wu zhang tong dao 50 m",
+      "answer": "无障碍通道，前方五十米",
+      "hint": "先对第一个词 WU ZHANG —— 是「无障（碍）」。"
     },
     {
       "id": "sign_bikes",
       "pos": [1.1, -5.6],
       "facing": 270,
       "line": "L_SIGN_03",
-      "braille": "GONG XIANG DAN CHE QING TING FANG ZAI XIAN NEI",
-      "answer": "共享单车请停放在线内"
+      "braille": "gong xiang dan che qing ting fang",
+      "answer": "共享单车请停放",
+      "hint": "先对第一个词 GONG XIANG —— 是「共享」。"
     },
     {
       "id": "sign_corner",
       "pos": [-0.75, -22],
       "facing": 180,
       "line": "L_SIGN_01",
-      "braille": "CI CHU WEI MANG DAO QING WU ZHAN YONG",
-      "answer": "此处为盲道，请勿占用"
+      "braille": "ci chu shi mang dao",
+      "answer": "此处是盲道",
+      "hint": "先对第一个词 CI CHU —— 是「此处」。"
     }
   ],
   "tasks": [
