@@ -469,8 +469,11 @@ function onCaneRequest(payload) {
         s.phase = 'answer';
         s.answerEndsAt = clock + 0.5;
         playFx(trig.answerFx || 'meian_last_beat', s.def.fx, 0.7, 500);
+      } else if (s.phase === 'fx') {
+        // 早敲：不盖章，但给一句明确口令；等余音落下、进入 armed 后再敲才算数。
+        speak(s.def.lines && s.def.lines.retry);
       }
-      return;                                        // 拍点中按 = 普通敲杖，不盖章
+      return;
     }
   }
 }
@@ -515,7 +518,9 @@ function onWestRead() {
   }
 
   st.west.phase = 'voice';
-  st.west.capAt = clock + 20;   // 等 L_S3_WEST（+ 可能补发的 L_TASK_BARRIER）播完
+  st.west.capAt = clock + 30;   // 等 L_S3_WEST、L_S3_WEST_GO（+ 可能补发的 L_TASK_BARRIER）播完
+  // 满印才播的「你伸手，按下了过街按钮」：缺印时绝不出现。
+  if (wg.goLine) speak(wg.goLine);
 }
 
 function tickWest(_p) {
@@ -614,6 +619,7 @@ export function voiceLineIds() {
 
   const wg = cfg.westGate || {};
   add(wg.zoneLine);
+  add(wg.goLine);
   add(wg.missingLine);
   add(wg.recordLine);
   for (const v of Object.values(wg.missing || {})) add(v);

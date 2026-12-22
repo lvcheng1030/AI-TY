@@ -46,7 +46,7 @@ import net from 'node:net';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const T0 = Date.now();
 const args = process.argv.slice(2);
-const opt = { only: 'all', shots: '', keepOpen: false, port: 9335, base: 'http://127.0.0.1:8010/', quiet: false };
+const opt = { only: 'all', shots: '', keepOpen: false, port: 9335, base: 'http://127.0.0.1:8010/', quiet: false, s2Hold: false };
 for (const a of args) {
   if (a.startsWith('--only=')) opt.only = a.slice(7).trim().toLowerCase();
   else if (a.startsWith('--shots=')) opt.shots = a.slice(8);
@@ -54,6 +54,7 @@ for (const a of args) {
   else if (a.startsWith('--port=')) opt.port = Number(a.slice(7)) || 9335;
   else if (a === '--keep-open') opt.keepOpen = true;
   else if (a === '--quiet') opt.quiet = true;
+  else if (a === '--s2-hold') opt.s2Hold = true; // S2 outro 不立刻 Esc，等自动翻到 L_S2_OUT_07 量 holdAfterMs(2200ms) 留白
   else if (a === '--help' || a === '-h') { console.log('用法见文件头注释'); process.exit(0); }
 }
 const BASE = opt.base.endsWith('/') ? opt.base : opt.base + '/';
@@ -72,9 +73,9 @@ const scene1 = content('scene1.json');
 const scene2 = content('scene2.json');
 const scene3 = content('scene3.json');
 
-const S1_LINE = '你到了教学楼。值班室没有人，窗台上压着 321 号借阅条：借阅人，陈老师。';
-const S2_LINE = '磁带停了。最后一页还空着；背面的便条，指向四牌楼。';
-const S3_LINE = '最后一页写完了。三格听印都满了；明天要交的《校园夜路》，可以交了。';
+const S1_LINE = '你到了教学楼。值班室没有人，窗台上压着 321 号借阅条：借阅人，陈砚。';
+const S2_LINE = '磁带停了。最后一页还空着；书里的便条，指向四牌楼。';
+const S3_LINE = '最后一页，写下了今晚听见的这一行。三格听印都满了；明天要交的《校园夜路》调查，可以交了。';
 
 /* ------------------------------ 日志 / 断言 ------------------------------ */
 const log = (...a) => { if (!opt.quiet) console.log(`[${((Date.now() - T0) / 1000).toFixed(1).padStart(6)}s]`, ...a); };
@@ -484,7 +485,7 @@ function expectedVoiceIds(sceneJson, storyJson) {
     for (const h of L.hints || []) if (h.line) ids.add(h.line);
     if (L.allDoneLine) ids.add(L.allDoneLine);
     const w = L.westGate || {};
-    for (const k of ['zoneLine', 'missingLine', 'recordLine']) if (w[k]) ids.add(w[k]);
+    for (const k of ['zoneLine', 'missingLine', 'recordLine', 'goLine']) if (w[k]) ids.add(w[k]);
     for (const v of Object.values(w.missing || {})) if (v) ids.add(v);
   }
   for (const id of S3_WHERE_IDS) ids.add(id);
@@ -593,11 +594,22 @@ async function resultDom() {
     const next = document.getElementById('t6-next');
     const note = document.getElementById('t6-res-note');
     const stats = document.getElementById('t6-res-stats');
+    const hero = document.getElementById('t6-res-hero');
+    const grade = document.getElementById('t6-res-grade');
+    const score = document.getElementById('t6-res-score');
+    const heroSub = document.getElementById('t6-res-hero-sub');
     return {
       screen: document.documentElement.dataset.t6Screen,
       line: document.getElementById('t6-res-line')?.textContent || '',
       stats: stats ? stats.innerText : '',
       statsText: stats ? stats.textContent : '',
+      // v2 结算页：评分 hero（前两关：大字母 + 分数；第三关：听印 n/total）
+      heroHidden: hero ? hero.hidden : null,
+      heroClass: hero ? hero.className : '',
+      heroAria: hero ? (hero.getAttribute('aria-label') || '') : '',
+      grade: grade ? grade.textContent.trim() : '',
+      score: score ? score.textContent.trim() : '',
+      heroSub: heroSub ? heroSub.textContent.trim() : '',
       nextHidden: next ? next.hidden : null,
       nextHref: next && next.dataset ? (next.dataset.href || null) : null,
       nextText: next ? next.textContent.trim() : '',
@@ -688,9 +700,15 @@ async function scenarioS1() {
 
   await waitJs("document.documentElement.dataset.t6Screen === 'result'", 'S1 结算页出现', { timeout: 4000 });
   const dom = await resultDom();
-  check(dom.stats.includes('评级') && dom.stats.includes('最佳成绩'), 'S1 结算有「评级」「最佳成绩」（仍计分）', dom.stats.replace(/\n/g, ' | '));
+  // v2：评级/得分在 hero（#t6-res-hero），不在 #t6-res-stats 里；新增「时间评价」行
+  check(dom.heroHidden === false && !dom.heroClass.includes('is-stamp'), 'S1 结算显示评分 hero（非听印版）', dom.heroClass);
+  check(/^[SABCD]$/.test(dom.grade) && Number(dom.score) > 0, 'S1 结算 hero 显示评级与得分', { grade: dom.grade, score: dom.score });
+  check(dom.heroAria.startsWith(`评级 ${dom.grade}，${dom.score} 分`), 'S1 hero aria-label 含「评级 X，N 分」', dom.heroAria);
+  check(/提前 \d+ 秒到校|超时 \d+ 秒/.test(dom.heroSub), 'S1 时间评价为「提前 N 秒到校」', dom.heroSub);
+  check(dom.stats.includes('时间评价') && dom.stats.includes('最佳成绩'), 'S1 结算 stats 有「时间评价」「最佳成绩」', dom.stats.replace(/\n/g, ' | '));
   check(dom.stats.includes('3 / 3'), 'S1 结算显示完成任务 3 / 3', dom.stats);
   check(dom.line === S1_LINE, 'S1 结算 resultLine 为定稿文案', dom.line);
+  check(dom.a11y.includes(S1_LINE), 'S1 a11y 结算 summary 以 resultLine 开头（含新「陈砚」）', dom.a11y.slice(0, 80));
   check(dom.nextVisible === true && dom.nextHidden === false, 'S1 完成后「下一关」可见');
   check(dom.nextHref === '?scene=scene2', 'S1「下一关」dataset.href = ?scene=scene2', dom.nextHref);
   check(dom.nextText.includes('下一关') && dom.nextText.includes('最后一页'), 'S1「下一关」文案指向《最后一页》', dom.nextText);
@@ -755,8 +773,22 @@ async function scenarioS2({ expectPrevBest = null } = {}) {
   await waitFor(async () => (await storyOn()) === true, 'S2 Enter 正确 → outro 剧情字幕出现', { timeout: 5000, interval: 80 });
   check((await storyText()) === '咔哒。', 'S2 outro 第 1 句 = 「咔哒。」', await storyText());
 
+  if (opt.s2Hold) {
+    // v2：S2 outro 的 L_S2_OUT_07 带 holdAfterMs=2200 —— 等 story 自动翻到 07，量 07 ended → 08 started 的留白。
+    // 从 OUT_01 到 OUT_07 开始约 31.7s（6 次 480ms 自动翻页 + 前 6 句语音）。
+    log('S2 holdAfterMs：等 outro 自动播到 L_S2_OUT_07（约 32s）…');
+    const out07Start = await waitStarted('L_S2_OUT_07', 60000);
+    check((await storyText()) === story321.outro[6].text, 'S2 holdAfterMs：story 当前句 = outro[6]（L_S2_OUT_07）', await storyText());
+    const out07End = await waitEnded('L_S2_OUT_07', 30000);
+    const out08Start = await waitStarted('L_S2_OUT_08', 9000);
+    const holdMs = out08Start.t - out07End.t;
+    check(holdMs >= 1900 && holdMs <= 2900, `S2 holdAfterMs：L_S2_OUT_07 ended → L_S2_OUT_08 started = ${Math.round(holdMs)}ms（设计 2200ms）`, Math.round(holdMs));
+    check(holdMs >= 2000, 'S2 2.2 秒留白 ≥ 2000ms（不是旧的 480ms 自动翻页）', Math.round(holdMs));
+    await sleep(150);
+  } else {
+    await sleep(200);
+  }
   // 真实 Esc 跳 outro → TASK_DONE braille_solved → 5s 上限 → 1/1 结算
-  await sleep(200);
   await tap('Escape');
   await waitFor(async () => (await storyOn()) === false, 'S2 真 Esc 关闭 outro', { timeout: 3000 });
   await waitDone('braille_solved', 5000);
@@ -767,9 +799,14 @@ async function scenarioS2({ expectPrevBest = null } = {}) {
   await waitJs("document.documentElement.dataset.t6Screen === 'result'", 'S2 结算页出现', { timeout: 4000 });
 
   const dom = await resultDom();
-  check(dom.stats.includes('评级') && dom.stats.includes('最佳成绩'), 'S2 结算有「评级」「最佳成绩」', dom.stats.replace(/\n/g, ' | '));
+  check(dom.heroHidden === false && !dom.heroClass.includes('is-stamp'), 'S2 结算显示评分 hero（非听印版）', dom.heroClass);
+  check(/^[SABCD]$/.test(dom.grade) && Number(dom.score) > 0, 'S2 结算 hero 显示评级与得分', { grade: dom.grade, score: dom.score });
+  check(dom.heroAria.startsWith(`评级 ${dom.grade}，${dom.score} 分`), 'S2 hero aria-label 含「评级 X，N 分」', dom.heroAria);
+  check(/提前 \d+ 秒读完|超时 \d+ 秒/.test(dom.heroSub), 'S2 时间评价按「读完」（提前 N 秒读完）', dom.heroSub);
+  check(dom.stats.includes('时间评价') && dom.stats.includes('最佳成绩'), 'S2 结算 stats 有「时间评价」「最佳成绩」', dom.stats.replace(/\n/g, ' | '));
   check(dom.stats.includes('1 / 1'), 'S2 结算显示完成任务 1 / 1', dom.stats);
   check(dom.line === S2_LINE, 'S2 结算 resultLine 为定稿文案', dom.line);
+  check(dom.a11y.includes(S2_LINE), 'S2 a11y 结算 summary 以 resultLine 开头（含「书里的便条」）', dom.a11y.slice(0, 80));
   check(dom.nextVisible === true && dom.nextHidden === false, 'S2 完成后「下一关」可见');
   check(dom.nextHref === '?scene=scene3', 'S2「下一关」dataset.href = ?scene=scene3', dom.nextHref);
   check(dom.nextText.includes('下一关') && dom.nextText.includes('最后一拍'), 'S2「下一关」文案指向《最后一拍》', dom.nextText);
@@ -809,11 +846,11 @@ async function scenarioS3({ bestBeforeS3 = null } = {}) {
   const intro0 = await storyText();
   check(intro0 === story3.intro[0].text, 'S3 开场第 1 句 = story3.intro[0]（虚构声明）', intro0);
   const a11y0 = await a11yText();
-  check(!a11y0.includes('旧资料里的人和事'), 'S3 有预录人声的剧情句不写 aria-live（不双读）', a11y0);
+  check(!a11y0.includes('这个故事里的人和事'), 'S3 有预录人声的剧情句不写 aria-live（不双读）', a11y0);
   await shot('s3-intro');
 
   const stStart = await waitStarted('L_S3_IN_01', 15000);
-  const enEvent = await waitEnded('L_S3_IN_01', 18000);
+  const enEvent = await waitEnded('L_S3_IN_01', 25000); // v2：L_S3_IN_01 加长到 ≈13.1s
   const keysBeforeAuto = ops.keys;
   const idxObs = await waitFor(async () => { const d = await storyDebug(); return d.idx === 1 ? d : null; }, 'S3 无按键自动推进 idx 0 → 1', { timeout: 5000, interval: 80 });
   const idxAt = await evalJs('performance.now()');
@@ -911,7 +948,7 @@ async function scenarioS3({ bestBeforeS3 = null } = {}) {
   const doneIx = evNow.findIndex((e) => e.n === 'task:done' && e.p.taskId === 'listen_echo');
   const spIx = evNow.findIndex((e) => e.n === 'speak' && e.p.lineId === 'L_TASK_ECHO');
   check(doneIx >= 0 && spIx > doneIx, 'echo：TASK_DONE 先于 SPEAK L_TASK_ECHO（screens 报数读新值）');
-  await waitEnded('L_TASK_ECHO', 15000);
+  await waitEnded('L_TASK_ECHO', 20000);
   await waitFor(async () => (await voiceState()).speakingNow === false, 'echo 完成后语音空闲', { timeout: 5000 });
   log('echo ✓：听印 1/3');
 
@@ -935,7 +972,7 @@ async function scenarioS3({ bestBeforeS3 = null } = {}) {
   check((await stampProgress()).done === 2, '听印进度 2 / 3', await stampProgress());
   check((await a11yText()).includes('听印 2 / 3'), 'a11y-live 播报「听印 2 / 3」', await a11yText());
   check((await speakIds()).includes('L_TASK_WIND'), 'SPEAK 列含 L_TASK_WIND');
-  await waitEnded('L_TASK_WIND', 15000);
+  await waitEnded('L_TASK_WIND', 20000);
   await waitFor(async () => (await voiceState()).speakingNow === false, 'wind 完成后语音空闲', { timeout: 5000 });
   log('wind ✓：听印 2/3');
 
@@ -952,6 +989,7 @@ async function scenarioS3({ bestBeforeS3 = null } = {}) {
   check(spMiss.includes('L_S3_WEST_MISSING'), '缺印提示 L_S3_WEST_MISSING');
   check(spMiss.includes('L_S3_MISS_BEAT'), '缺印提示 L_S3_MISS_BEAT（只缺 beat）', spMiss.slice(-4));
   check(!spMiss.includes('L_S3_MISS_ECHO') && !spMiss.includes('L_S3_MISS_WIND'), '已得 echo/wind → 不提示缺它们');
+  check(!spMiss.includes('L_S3_WEST_GO'), '缺印读西门：不得播 L_S3_WEST_GO（满印才播）', spMiss.slice(-6));
   let dMiss = await debug();
   check(dMiss.stamps[2].got === false, '缺印时 beat 未盖章');
   check(dMiss.west === 'idle', '缺印读西门后 west 阶段仍 idle（不进终章）', dMiss.west);
@@ -966,6 +1004,7 @@ async function scenarioS3({ bestBeforeS3 = null } = {}) {
   check((await evOf('session:end')).length === 0, '缺印 + 6.5s 无 session:end');
   check((await stampProgress()).done === 2, '缺印 + 6.5s 听印仍 2 / 3');
   check(((await debug()).west) === 'idle', '缺印 + 6.5s west 仍 idle');
+  check(!(await speakIds()).includes('L_S3_WEST_GO'), '缺印 + 6.5s 仍无 L_S3_WEST_GO');
   log(`缺印西门 ✓：只提示不结算（等 ${((Date.now() - missAt) / 1000).toFixed(1)}s 仍 running）`);
 
   // ---------------------------------------------------------------
@@ -998,7 +1037,8 @@ async function scenarioS3({ bestBeforeS3 = null } = {}) {
   let dBeat = await debug();
   check(dBeat.stamps[2].phase === 'fx', '拍点中真空格 → 仍处 fx（未进 armed/不盖章）', dBeat.stamps[2]);
   check(!(await doneIds()).includes('listen_beat'), '拍点中真空格 → 无 listen_beat');
-  log('beat：拍点中真空格无效 ✓');
+  check((await speakIds()).includes('L_S3_HINT_BEAT'), '早敲点拍 → SPEAK L_S3_HINT_BEAT 提示（v2 新行为）', (await speakIds()).slice(-4));
+  log('beat：拍点中早敲 → 只给 L_S3_HINT_BEAT 提示、不盖章 ✓');
   await waitFor(async () => (await debug()).stamps[2].phase === 'armed', 'beat 拍点 6.8s 播完 → armed', { timeout: 10000, interval: 100 });
   check(!(await doneIds()).includes('listen_beat'), 'armed 后未敲前仍不得盖章');
   await tap('Space'); // 接最后一拍
@@ -1008,12 +1048,16 @@ async function scenarioS3({ bestBeforeS3 = null } = {}) {
   check((await doneIds()).filter((x) => x === 'listen_beat').length === 1, 'listen_beat TASK_DONE 恰好 1 次');
   check((await stampProgress()).done === 3, '三印齐 → 听印 3 / 3', await stampProgress());
   check((await a11yText()).includes('听印 3 / 3'), 'a11y-live 播报「听印 3 / 3」', await a11yText());
+  check((await startedIds()).includes('L_S3_HINT_BEAT'), '早敲的 L_S3_HINT_BEAT 确实开始播（提示已落到 voice）', (await startedIds()).slice(-5));
   sp = await speakIds();
   check(sp.includes('L_TASK_BEAT') && sp.includes('L_S3_ALL_STAMPS'), '三印齐 SPEAK 含 L_TASK_BEAT 与 L_S3_ALL_STAMPS', sp.slice(-4));
   check(sp.lastIndexOf('L_TASK_BEAT') < sp.lastIndexOf('L_S3_ALL_STAMPS'), 'L_TASK_BEAT 先于 L_S3_ALL_STAMPS');
   await shot('s3-three-stamps');
-  await waitEnded('L_S3_ALL_STAMPS', 25000);
+  await waitEnded('L_S3_ALL_STAMPS', 40000); // v2：L_TASK_BEAT 7.7s + L_S3_ALL_STAMPS 11.8s + 前面队列
   await waitFor(async () => (await voiceState()).speakingNow === false, '三印语音播完后空闲', { timeout: 6000 });
+  const beatStartedAll = await startedIds();
+  check(beatStartedAll.lastIndexOf('L_S3_HINT_BEAT') < beatStartedAll.lastIndexOf('L_TASK_BEAT'),
+    '早敲提示 L_S3_HINT_BEAT 先于 L_TASK_BEAT（顺序：提示 → 接拍成功）', beatStartedAll.slice(-6));
   log('beat ✓：听印 3/3、L_TASK_BEAT + L_S3_ALL_STAMPS 播完');
 
   // ---------------------------------------------------------------
@@ -1024,6 +1068,10 @@ async function scenarioS3({ bestBeforeS3 = null } = {}) {
   await sleep(320);
   await tap('KeyE');
   await waitStarted('L_S3_WEST', 6000);
+  await waitFor(async () => (await speakIds()).includes('L_S3_WEST_GO'), '满印读西门 → SPEAK L_S3_WEST_GO（满印才播）', { timeout: 3000 });
+  const spWest = await speakIds();
+  check(spWest.lastIndexOf('L_S3_WEST') < spWest.lastIndexOf('L_S3_WEST_GO'),
+    '满印读西门：SPEAK 顺序 L_S3_WEST → L_S3_WEST_GO', spWest.slice(-6));
   let dWest = await debug();
   check(dWest.stamps.every((s) => s.got), '读西门时三印齐（got 全 true）', dWest.stamps.map((s) => [s.id, s.got]));
   check(dWest.west === 'voice', '三印齐读西门 → west 阶段 voice', dWest.west);
@@ -1035,6 +1083,14 @@ async function scenarioS3({ bestBeforeS3 = null } = {}) {
 
   await waitFor(async () => (await storyOn()) === true, '终章 outro 剧情字幕出现（green 3s 后）', { timeout: 45000, interval: 150 });
   await waitStarted('L_S3_GREEN', 6000);
+  const westStarts = await startedIds();
+  const iWest = westStarts.lastIndexOf('L_S3_WEST');
+  const iGo = westStarts.lastIndexOf('L_S3_WEST_GO');
+  const iGreen = westStarts.lastIndexOf('L_S3_GREEN');
+  check(iWest >= 0 && iGo > iWest, '满印终章 SPEAK_STARTED 顺序：L_S3_WEST → L_S3_WEST_GO', westStarts.slice(-6));
+  check(iGreen > iGo, '满印终章 SPEAK_STARTED 顺序：L_S3_WEST_GO → L_S3_GREEN（→ outro）', westStarts.slice(-4));
+  check(westStarts.filter((x) => x === 'L_S3_WEST_GO').length === 1, 'L_S3_WEST_GO 恰好开始 1 次');
+  check((await endedIds()).filter((x) => x === 'L_S3_WEST_GO').length === 1, 'L_S3_WEST_GO 播完（ended 1 次）后 green 才来');
   const outroText0 = await storyText();
   check(outroText0 === story3.outro[0].text, '终章 outro 第 1 句 = 「绿灯，请通行。」', outroText0);
   const greenStarts = (await startedIds()).filter((x) => x === 'L_S3_GREEN').length;
@@ -1066,15 +1122,23 @@ async function scenarioS3({ bestBeforeS3 = null } = {}) {
 
   await waitJs("document.documentElement.dataset.t6Screen === 'result'", 'S3 结算页出现', { timeout: 5000 });
   const dom = await resultDom();
+  // v2：S3 也有 hero —— 大字「听印」+ n/total（is-stamp），不是评分/最佳
+  check(dom.heroHidden === false && dom.heroClass.includes('is-stamp'), 'S3 结算 hero 为听印版（is-stamp）', dom.heroClass);
+  check(dom.grade === '听印' && dom.score === '3/3', 'S3 结算 hero：听印 3/3', { grade: dom.grade, score: dom.score });
+  check(dom.heroAria.includes('听印 3 / 3') && dom.heroAria.includes('三格听印集齐'), 'S3 hero aria-label：听印 3 / 3，三格听印集齐', dom.heroAria);
+  check(dom.heroSub.includes('三格听印集齐'), 'S3 hero 副题「三格听印集齐 · 最后一拍」', dom.heroSub);
+  check(!dom.heroAria.includes('评级') && !dom.stats.includes('时间评价'), 'S3 无评级/得分 hero、无「时间评价」行', { aria: dom.heroAria, stats: dom.stats.replace(/\n/g, ' | ') });
   check(dom.stats.includes('听印') && dom.stats.includes('3 / 3'), 'S3 结算行「听印 3 / 3」', dom.stats.replace(/\n/g, ' | '));
   check(dom.stats.includes('5 / 5'), 'S3 结算显示完成任务 5 / 5', dom.stats);
   check(!dom.stats.includes('评级') && !dom.stats.includes('得分') && !dom.stats.includes('最佳'), 'S3 结算无「评级 / 得分 / 最佳成绩」', dom.stats.replace(/\n/g, ' | '));
   check(dom.line === S3_LINE, 'S3 结算 resultLine 为定稿文案', dom.line);
+  check(dom.a11y.startsWith(S3_LINE), 'S3 a11y 结算 summary 以 resultLine 开头（v2 summaryText）', dom.a11y.slice(0, 60));
   check(dom.nextHidden === true && dom.nextVisible === false && dom.nextHref === null, 'S3 完成后「下一关」隐藏（无下一关）', { hidden: dom.nextHidden, href: dom.nextHref });
   check(dom.noteHidden === false && dom.noteText.includes('虚构') && dom.noteText.includes('路线'), 'S3 结算显示虚构/路线压缩声明', dom.noteText);
   check(dom.a11y.includes('听印 3 个') && dom.a11y.includes('共 3 个'), 'S3 a11y 结算播报含「听印 3 个，共 3 个」', dom.a11y);
   check(!dom.a11y.includes('评级') && !dom.a11y.includes('得分') && !dom.a11y.includes('最佳'), 'S3 a11y 结算播报不含评级/得分/最佳', dom.a11y);
   check(dom.a11y.includes('虚构'), 'S3 a11y 结算播报带虚构声明', dom.a11y);
+  check(dom.a11y.includes('夜间入校为剧情设定'), 'S3 a11y 含新增声明「夜间入校为剧情设定」', dom.a11y);
   check(dom.focusId === 't6-again', 'S3 结算页焦点落在 #t6-again', dom.focusId);
   if (bestBeforeS3 !== null) {
     check(dom.best === bestBeforeS3, 'S3 不写 blindbox.best.v1（与进关前一致）', { before: bestBeforeS3, after: dom.best });
@@ -1249,9 +1313,13 @@ async function scenarioH2() {
 
   const dom = await resultDom();
   check(dom.stats.includes('2 / 3'), 'H2：结算如实显示完成任务 2 / 3', dom.stats.replace(/\n/g, ' | '));
-  check(dom.stats.includes('评级') && dom.stats.includes('C · 40 分'), 'H2：未完成仍按现规则显示评级（C · 40 分，未完成最多 C）', dom.stats.replace(/\n/g, ' | '));
+  check(dom.heroHidden === false && !dom.heroClass.includes('is-stamp'), 'H2：未完成仍显示评分 hero（非听印版）', dom.heroClass);
+  check(dom.grade === 'C' && dom.score === '40', 'H2：未完成评级 C · 40 分（hero，未完成最多 C）', { grade: dom.grade, score: dom.score });
+  check(dom.heroAria.includes('评级 C，40 分'), 'H2：hero aria-label 含「评级 C，40 分」', dom.heroAria);
+  check(/提前 \d+ 秒到校|超时 \d+ 秒/.test(dom.heroSub) && dom.stats.includes('时间评价'), 'H2：有「时间评价」行与 hero 副题', { heroSub: dom.heroSub, stats: dom.stats.replace(/\n/g, ' | ') });
   check(!dom.stats.includes('最佳成绩'), 'H2：全新 profile 未完成 → 没有最佳成绩行（不写 best）', dom.stats.replace(/\n/g, ' | '));
   check(dom.line === S1_LINE, 'H2：resultLine 按「到达教学楼」叙事收束（不是「这一局在这里结束…」）', dom.line);
+  check(dom.a11y.includes(S1_LINE), 'H2：a11y 结算 summary 以到达 resultLine 开头', dom.a11y.slice(0, 60));
   check(dom.nextVisible === true && dom.nextHidden === false, 'H2：completed=false 但已到达 → 「下一关」仍可见');
   check(dom.nextHref === '?scene=scene2', 'H2：「下一关」href = ?scene=scene2', dom.nextHref);
   check(dom.nextText.includes('下一关') && dom.nextText.includes('最后一页'), 'H2：「下一关」文案指向《最后一页》', dom.nextText);
@@ -1322,7 +1390,7 @@ async function scenarioH3H1b() {
   await waitFor(async () => (await debug()).stamps[0].phase === 'fx', 'H3 echo 中心：语音毕 → fx', { timeout: 4000 });
   await waitDone('listen_echo', 12000);
   check((await stampProgress()).done === 1, 'H3 echo 中心：正常盖章 1 / 3', await stampProgress());
-  await waitEnded('L_TASK_ECHO', 15000);
+  await waitEnded('L_TASK_ECHO', 20000);
   await waitFor(async () => (await voiceState()).speakingNow === false, 'echo 完成后语音空闲', { timeout: 5000 });
 
   // ---------- H3: wind 区边 (-34.5,-56)：zone 边界内，sign_pine 5.9m → 4m 内无牌 → S_NO_SIGN ----------
@@ -1345,7 +1413,7 @@ async function scenarioH3H1b() {
   await waitFor(async () => (await debug()).stamps[1].phase === 'fx', 'H3 wind 中心：语音毕站定 → fx', { timeout: 4000 });
   await waitDone('listen_wind', 12000);
   check((await stampProgress()).done === 2, 'H3 wind 中心：正常盖章 2 / 3', await stampProgress());
-  await waitEnded('L_TASK_WIND', 15000);
+  await waitEnded('L_TASK_WIND', 20000);
   await waitFor(async () => (await voiceState()).speakingNow === false, 'wind 完成后语音空闲', { timeout: 5000 });
 
   // ---------- H3: beat 区边 (-36,-56)：zone 边界内，sign_meian 4.12m → 无牌 → S_NO_SIGN ----------
@@ -1364,17 +1432,18 @@ async function scenarioH3H1b() {
   await tap('KeyE');
   await waitStarted('L_S3_MEIAN', 5000);
   check((await debug()).stamps[2].read === true, 'H3 beat 中心按 4：read=true');
-  await waitEnded('L_S3_MEIAN', 40000);
+  await waitEnded('L_S3_MEIAN', 50000); // v2：L_S3_MEIAN 加长到 ≈36.9s
   await waitFor(async () => (await debug()).stamps[2].phase === 'fx', 'H3 beat 中心：语音毕 → 自动拍点', { timeout: 4000 });
   await sleep(400);
   await tap('Space'); // 拍点中 → 无效
   await sleep(350);
-  check((await debug()).stamps[2].phase === 'fx', 'H3 beat 中心：拍点中空格无效');
+  check((await debug()).stamps[2].phase === 'fx', 'H3 beat 中心：拍点中空格无效（仍 fx、不盖章）');
+  check((await speakIds()).includes('L_S3_HINT_BEAT'), 'H3 beat 中心：早敲给 L_S3_HINT_BEAT 提示（v2）');
   await waitFor(async () => (await debug()).stamps[2].phase === 'armed', 'H3 beat 中心：拍点完 → armed', { timeout: 10000 });
   await tap('Space');
   await waitDone('listen_beat', 3000);
   check((await stampProgress()).done === 3, 'H3 beat 中心：三印齐 3 / 3', await stampProgress());
-  await waitEnded('L_S3_ALL_STAMPS', 25000);
+  await waitEnded('L_S3_ALL_STAMPS', 40000);
   await waitFor(async () => (await voiceState()).speakingNow === false, '三印语音播完', { timeout: 6000 });
 
   // ---------- H3: west 区边 (-44.5,-56)：zone 边界内，最近牌 4.61m → 无牌 → S_NO_SIGN；中心才 zoneLine ----------
@@ -1395,7 +1464,8 @@ async function scenarioH3H1b() {
   await tap('KeyE');
   await waitStarted('L_S3_WEST', 6000);
   d = await debug();
-  check(d.west === 'voice', 'H1b：三印齐读西门 → west=voice（L_S3_WEST 播 14.3s）');
+  check(d.west === 'voice', 'H1b：三印齐读西门 → west=voice（L_S3_WEST 播 5.9s）');
+  check((await speakIds()).includes('L_S3_WEST_GO'), 'H1b：读西门已 SPEAK L_S3_WEST_GO（满印，排入队列）');
   check(d.stamps.every((s) => s.got), 'H1b：三印齐（got 全 true）', d.stamps.map((s) => [s.id, s.got]));
   await waitFor(async () => (await doneIds()).includes('bypass_barrier'), 'H1b：读西门补发 bypass_barrier', { timeout: 3000 });
   check((await doneIds()).filter((x) => x === 'bypass_barrier').length === 1, 'H1b：bypass_barrier 补发 1 次');
@@ -1403,6 +1473,10 @@ async function scenarioH3H1b() {
   await sleep(900);
   check((await sessionRunning()) === true, 'H1b：voice 阶段仍 running');
   check((await screen()) === 'game', 'H1b：voice 阶段仍在游戏屏');
+  const h1bVoice = await voiceState();
+  check(h1bVoice.speakingNow === true && h1bVoice.current === 'L_S3_WEST',
+    'H1b：0.9s 时 L_S3_WEST 仍在播（v2 变短到 5.9s，仍 >0.9s）', { current: h1bVoice.current, speakingNow: h1bVoice.speakingNow });
+  check(!(await startedIds()).includes('L_S3_WEST_GO'), 'H1b：0.9s 时 L_S3_WEST_GO 尚未开始（仍在队列）');
 
   const h1bBefore = {
     ends: (await evOf('session:end')).length,
@@ -1419,9 +1493,13 @@ async function scenarioH3H1b() {
   check((await evOf('speak')).length === h1bBefore.speak, 'H1b：Esc 后无新 SPEAK');
   check((await evOf('speak:started')).length === h1bBefore.starts + 1, 'H1b：Esc 后只多了一次结算旁白 S_END（+1）');
   check((await startedIds()).at(-1) === 'S_END', 'H1b：新增的 started 是结算旁白 S_END', (await startedIds()).slice(-3));
+  check((await startedIds()).filter((x) => x === 'L_S3_WEST_GO').length === 0,
+    'H1b：Esc 后没有 L_S3_WEST_GO 的 SPEAK_STARTED（stopAll 清队，v2 回归）');
   let h1bResult = await resultDom();
   check(h1bResult.stats.includes('听印') && h1bResult.stats.includes('3 / 3'), 'H1b：结算页冻结听印 3 / 3', h1bResult.stats.replace(/\n/g, ' | '));
   check(h1bResult.stats.includes('4 / 5'), 'H1b：结算页冻结完成任务 4 / 5', h1bResult.stats.replace(/\n/g, ' | '));
+  check(h1bResult.heroClass.includes('is-stamp') && h1bResult.grade === '听印' && h1bResult.score === '3/3',
+    'H1b：未完成 S3 hero 仍是听印 3/3（is-stamp）', { grade: h1bResult.grade, score: h1bResult.score });
   check(h1bResult.line === '这一局在这里结束。没走完也没关系 —— 换一局再来。', 'H1b：未完成 resultLine 为通用收束句', h1bResult.line);
   check(h1bResult.nextHidden === true, 'H1b：未完成 S3 无「下一关」');
   check(h1bResult.a11y.includes('听印 3 个') && h1bResult.a11y.includes('完成任务 4 个，共 5 个'), 'H1b：结算 a11y 与页面一致（3/3、4/5）', h1bResult.a11y);
@@ -1446,6 +1524,7 @@ async function scenarioH3H1b() {
   check(!(await speakIds()).includes('L_S3_RECORD'), 'H1b：无 L_S3_RECORD');
   check((await evOf('speak')).length === h1bAtResult.speak, 'H1b：9s 内无新 SPEAK');
   check((await evOf('speak:started')).length === h1bAtResult.starts, 'H1b：9s 内无新 SPEAK_STARTED（无 L_S3_GREEN 等）');
+  check(!(await startedIds()).includes('L_S3_WEST_GO'), 'H1b：9s 后仍无 L_S3_WEST_GO 的 speak:started');
   const h1bDbg2 = await debug();
   check(h1bDbg2.west === 'voice', 'H1b：9s 后 west 仍冻结在 voice', h1bDbg2.west);
   check(h1bDbg2.stamps.every((s) => s.got) && (await stampProgress()).done === 3, 'H1b：9s 后听印仍 3 / 3');
