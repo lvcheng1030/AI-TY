@@ -45,6 +45,9 @@ import * as story from './story.js';
 
 const SCREENS = ['start', 'calibrate', 'game', 'result'];
 
+/** 限时挑战：45 秒内到校（与 computeGrade 的扣时起点一致）。 */
+const TARGET_SEC = 45;
+
 /** 校准的预算时长（秒）。到时不禁用，只是不再倒计时 —— 玩家随时可以继续。 */
 const CAL_SECONDS = 30;
 
@@ -278,6 +281,7 @@ function buildUi() {
     gameStatus: byId('t6-game-status'),
     statusMain: byId('t6-status-main'),
     attention: byId('t6-attention'),
+    timer: byId('t6-timer'),
     panelToggle: byId('t6-panel-toggle'),
     panelBody: byId('t6-panel-body'),
     panelCmds: byId('t6-cmds'),
@@ -289,6 +293,10 @@ function buildUi() {
     // 结算页
     resLine: byId('t6-res-line'),
     resStats: byId('t6-res-stats'),
+    resHero: byId('t6-res-hero'),
+    resGrade: byId('t6-res-grade'),
+    resScore: byId('t6-res-score'),
+    resHeroSub: byId('t6-res-hero-sub'),
     againBtn: byId('t6-again'),
     homeBtn: byId('t6-home')
   };
@@ -804,6 +812,27 @@ function writeStatus() {
     S.els.gameStatus.textContent = `${title} · 已用时 ${formatTime(elapsed)}`;
   }
   writeAttention();
+  writeTimer(elapsed);
+}
+
+/**
+ * 限时挑战倒计时：目标 45 秒到校。
+ *   >10s 蓝色「⏱ 剩 0:33」；≤10s 橙色；到点后红色「超时 +0:05」。
+ * 之前 45 秒只藏在评分公式里，玩家没有紧迫感 —— 把它摆到台面上。
+ */
+function writeTimer(elapsed) {
+  const el = S.els.timer;
+  if (!el) return;
+  const left = Math.ceil(TARGET_SEC - elapsed);
+  if (left > 0) {
+    el.textContent = `⏱ 剩 0:${String(left).padStart(2, '0')}`;
+    el.classList.remove('is-over');
+    el.classList.toggle('is-urgent', left <= 10);
+  } else {
+    el.textContent = `超时 +${formatTime(-left)}`;
+    el.classList.remove('is-urgent');
+    el.classList.add('is-over');
+  }
 }
 
 /**
@@ -915,26 +944,45 @@ function enterResult() {
 
 function fillResult(r) {
   const done = r.tasksTotal > 0 ? `${r.tasksDone} / ${r.tasksTotal}` : `${r.tasksDone}`;
+  const g = computeGrade(r);
+
+  // 限时挑战：45 秒目标
+  const diff = Math.round(TARGET_SEC - (r.elapsed || 0));
+  const timeEval = diff >= 0 ? `提前 ${diff} 秒到校` : `超时 ${-diff} 秒`;
+
+  // 最佳成绩：只记「完成」的局
+  let best = readBest();
+  let newRecord = false;
+  if (r.completed && (!best || g.score > best.score)) {
+    best = { score: g.score, grade: g.grade, elapsed: r.elapsed };
+    writeBest(best);
+    newRecord = true;
+  }
+
+  // —— 评分 hero：大字评级 + 大号分数（结算页第一眼看到的东西）——
+  if (S.els.resGrade) {
+    S.els.resGrade.textContent = g.grade;
+    S.els.resGrade.className = `t6-hero-grade grade-${g.grade}`;
+  }
+  if (S.els.resScore) S.els.resScore.textContent = String(g.score);
+  if (S.els.resHeroSub) {
+    S.els.resHeroSub.textContent = newRecord ? `🏆 新纪录 · ${timeEval}` : timeEval;
+  }
+  if (S.els.resHero) {
+    S.els.resHero.classList.toggle('is-record', newRecord);
+    S.els.resHero.setAttribute('aria-label', `评级 ${g.grade}，${g.score} 分${newRecord ? '，新纪录' : ''}，${timeEval}`);
+  }
 
   setText(S.els.resLine, resultLine(r));
 
-  const g = computeGrade(r);
-
   const rows = [
     ['用时', formatTime(r.elapsed)],
-    ['评级', `${g.grade} · ${g.score} 分`],
+    ['时间评价', timeEval],
     ['完成任务', done],
     ['敲杖次数', String(r.caneProbes)],
     ['被提示次数', String(r.hints)],
     ['语音识别失败', String(r.asrFailures)]
   ];
-
-  // 最佳成绩：只记「完成」的局
-  let best = readBest();
-  if (r.completed && (!best || g.score > best.score)) {
-    best = { score: g.score, grade: g.grade, elapsed: r.elapsed };
-    writeBest(best);
-  }
   if (best) rows.push(['最佳成绩', `${best.grade} · ${best.score} 分`]);
 
   const dl = S.els.resStats;
@@ -945,6 +993,10 @@ function fillResult(r) {
     const dd = document.createElement('dd');
     dd.textContent = value;
     dl.append(dt, dd);
+  }
+
+  if (S.els.againBtn) {
+    S.els.againBtn.textContent = newRecord ? '再来一局 · 再破纪录' : '再来一局 · 追纪录';
   }
 }
 
@@ -976,6 +1028,8 @@ function computeGrade(r) {
   score -= Math.max(0, (r.caneProbes || 0) - 10);
   if (att) score += att.remaining * 4;
   if (!r.completed) score = Math.min(score, 40);
+  // 限时挑战：超过 45 秒目标 → 最高 A（89 分）；S 只留给 45 秒内到校的局
+  if (r.completed && (r.elapsed || 0) > TARGET_SEC) score = Math.min(score, 89);
   score = Math.max(0, Math.min(100, score));
 
   const grade = score >= 90 ? 'S' : score >= 75 ? 'A' : score >= 60 ? 'B' : score >= 40 ? 'C' : 'D';
@@ -1298,6 +1352,7 @@ const TEMPLATE = `
     <p class="t6-lead">屏幕一直是黑的。这不是故障 —— 你只有耳朵，和一张嘴。</p>
     <h2>先戴上耳机</h2>
     <p class="t6-mini">整局约一分钟：从宿舍门口走到教学楼。外放听不出方向，等于白玩。</p>
+    <p class="t6-mini"><strong>限时挑战：45 秒内到校</strong> —— 越快，评级越高；超时每秒扣 1 分。破纪录会有「新纪录」。</p>
     <div class="t6-row">
       <button type="button" id="t6-ear-left">左耳</button>
       <button type="button" id="t6-ear-right">右耳</button>
@@ -1372,6 +1427,7 @@ const TEMPLATE = `
   <div class="t6-status" id="t6-game-status">
     <span class="t6-status-main" id="t6-status-main"></span>
     <span class="t6-att" id="t6-attention" aria-live="off"></span>
+    <span class="t6-timer" id="t6-timer" aria-live="off"></span>
   </div>
 
   <div class="t6-panel">
@@ -1401,6 +1457,15 @@ const TEMPLATE = `
 
 <section class="t6-screen" data-screen="result" aria-labelledby="t6-title-res" hidden>
   <h1 id="t6-title-res" tabindex="-1">这一局结束了</h1>
+
+  <div class="t6-hero" id="t6-res-hero">
+    <div class="t6-hero-grade" id="t6-res-grade" aria-hidden="true">–</div>
+    <div class="t6-hero-main">
+      <div class="t6-hero-score"><span id="t6-res-score">0</span><span class="t6-hero-unit">分</span></div>
+      <div class="t6-hero-sub" id="t6-res-hero-sub"></div>
+    </div>
+  </div>
+
   <p id="t6-res-line"></p>
   <dl class="t6-stats" id="t6-res-stats"></dl>
 
@@ -1481,6 +1546,13 @@ html[data-t6-screen="game"] body { overflow: hidden; }
 }
 .t6-att.is-low { color: #ff9d5c; }
 .t6-att.is-empty { color: #8a7a5a; text-shadow: none; }
+/* 限时挑战倒计时：45 秒内到校；≤10 秒橙色，超时红色 */
+.t6-timer {
+  color: #9ac7ff; font-size: 15px; font-weight: 600; letter-spacing: .04em;
+  white-space: nowrap; font-variant-numeric: tabular-nums;
+}
+.t6-timer.is-urgent { color: #ff9d5c; text-shadow: 0 0 10px rgba(255, 157, 92, .3); }
+.t6-timer.is-over { color: #ff6b6b; text-shadow: 0 0 10px rgba(255, 107, 107, .3); }
 .t6-panel { position: fixed; right: 16px; bottom: 16px; text-align: right; }
 .t6-panel > button {
   font-size: 14px; padding: 8px 12px;
@@ -1506,6 +1578,34 @@ html[data-t6-screen="game"] body { overflow: hidden; }
 .t6-panel-body .t6-quiet { width: 100%; margin-top: 8px; font-size: 13px; }
 
 /* —— 结算页 —— */
+/* 评分 hero：大字评级 + 大号分数，第一眼就看到 */
+.t6-hero {
+  display: flex; align-items: center; gap: 22px;
+  margin: 16px 0 4px; padding: 18px 24px;
+  border: 1px solid #30303c; border-radius: 16px;
+  background: radial-gradient(circle at 16% 50%, rgba(255, 209, 102, .13), rgba(12, 12, 17, .92) 62%);
+}
+.t6-hero.is-record {
+  border-color: rgba(255, 209, 102, .55);
+  box-shadow: 0 0 0 1px rgba(255, 209, 102, .25), 0 0 42px rgba(255, 209, 102, .16);
+}
+.t6-hero-grade {
+  flex: none; width: 116px; height: 116px;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 78px; font-weight: 800; line-height: 1; letter-spacing: -.02em;
+  border: 2px solid currentColor; border-radius: 18px; color: #ffd166;
+  background: rgba(255, 209, 102, .07);
+  text-shadow: 0 0 36px rgba(255, 209, 102, .5);
+}
+.t6-hero-grade.grade-S { color: #ffd166; }
+.t6-hero-grade.grade-A { color: #7ee0a8; background: rgba(126, 224, 168, .07); text-shadow: 0 0 36px rgba(126, 224, 168, .45); }
+.t6-hero-grade.grade-B { color: #7fb8ff; background: rgba(127, 184, 255, .07); text-shadow: 0 0 36px rgba(127, 184, 255, .45); }
+.t6-hero-grade.grade-C { color: #c0a0ff; background: rgba(192, 160, 255, .07); text-shadow: 0 0 36px rgba(192, 160, 255, .45); }
+.t6-hero-grade.grade-D { color: #ff8f8f; background: rgba(255, 143, 143, .07); text-shadow: 0 0 36px rgba(255, 143, 143, .45); }
+.t6-hero-score { font-size: 58px; font-weight: 800; line-height: 1; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.t6-hero-unit { font-size: 20px; font-weight: 500; color: var(--t6-dim); margin-left: 8px; }
+.t6-hero-sub { margin-top: 8px; font-size: 15px; color: #ffd166; min-height: 1.4em; }
+.t6-hero-sub:empty { display: none; }
 .t6-stats { display: grid; grid-template-columns: max-content 1fr; gap: 8px 20px; margin: 20px 0 0; }
 .t6-stats dt { color: var(--t6-dim); }
 .t6-stats dd { margin: 0; font-variant-numeric: tabular-nums; }
