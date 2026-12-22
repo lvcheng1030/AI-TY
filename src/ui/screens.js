@@ -1129,12 +1129,26 @@ function fillResult(r) {
     S.els.resNote.hidden = !s3;
   }
 
-  // 第三关《最后一拍》：不计分、不读/写最佳成绩、不显示评级/得分 hero。
-  // 只报「听印 x / 3」——它才是这一关的完成度。
+  // 第三关《最后一拍》：不计分、不读/写最佳成绩；但**结算布局与前两关一致** ——
+  // 同款 hero：大字「听印」+ 听印数（n / total），下面同样列用时 / 听印 / 任务 / 敲杖 / 提示 / 语音。
   if (s3) {
-    if (S.els.resHero) S.els.resHero.hidden = true;
-    if (S.els.againBtn) S.els.againBtn.textContent = '再来一局';
     const st = stampProgress();
+    const all = st.total > 0 && st.done >= st.total;
+    if (S.els.resHero) {
+      S.els.resHero.hidden = false;
+      S.els.resHero.classList.add('is-stamp');
+      S.els.resHero.classList.toggle('is-record', all);
+      S.els.resHero.setAttribute('aria-label', `听印 ${st.done} / ${st.total}${all ? '，三格听印集齐' : ''}`);
+    }
+    if (S.els.resGrade) {
+      S.els.resGrade.textContent = '听印';
+      S.els.resGrade.className = `t6-hero-grade grade-${all ? 'S' : 'B'}`;
+    }
+    if (S.els.resScore) S.els.resScore.textContent = `${st.done}/${st.total}`;
+    if (S.els.resHeroSub) {
+      S.els.resHeroSub.textContent = all ? '三格听印集齐 · 最后一拍' : `还差 ${Math.max(0, st.total - st.done)} 格听印`;
+    }
+    if (S.els.againBtn) S.els.againBtn.textContent = '再来一局';
     const rows = [
       ['用时', formatTime(r.elapsed)],
       ['听印', `${st.done} / ${st.total}`],
@@ -1157,8 +1171,10 @@ function fillResult(r) {
 
   // 前两关：45 秒限时挑战 + 评分 hero + 最佳成绩 + 本局天气（最新 main）。
   const g = computeGrade(r);
+  const curScene = scene.getCurrent();
+  const arriveWord = curScene && curScene.id === 'braille_reading_room' ? '读完' : '到校';
   const diff = Math.round(TARGET_SEC - (r.elapsed || 0));
-  const timeEval = diff >= 0 ? `提前 ${diff} 秒到校` : `超时 ${-diff} 秒`;
+  const timeEval = diff >= 0 ? `提前 ${diff} 秒${arriveWord}` : `超时 ${-diff} 秒`;
 
   let best = readBest();
   let newRecord = false;
@@ -1169,6 +1185,7 @@ function fillResult(r) {
   }
 
   if (S.els.resHero) S.els.resHero.hidden = false;
+  if (S.els.resHero) S.els.resHero.classList.remove('is-stamp');
   if (S.els.resGrade) {
     S.els.resGrade.textContent = g.grade;
     S.els.resGrade.className = `t6-hero-grade grade-${g.grade}`;
@@ -1849,6 +1866,10 @@ html[data-t6-screen="game"] body { overflow: hidden; }
 .t6-hero-grade.grade-B { color: #7fb8ff; background: rgba(127, 184, 255, .07); text-shadow: 0 0 36px rgba(127, 184, 255, .45); }
 .t6-hero-grade.grade-C { color: #c0a0ff; background: rgba(192, 160, 255, .07); text-shadow: 0 0 36px rgba(192, 160, 255, .45); }
 .t6-hero-grade.grade-D { color: #ff8f8f; background: rgba(255, 143, 143, .07); text-shadow: 0 0 36px rgba(255, 143, 143, .45); }
+/* 第三关 hero：大字「听印」+ n/total（不计分，布局与前两关一致） */
+.t6-hero.is-stamp .t6-hero-grade { font-size: 42px; letter-spacing: .08em; }
+.t6-hero.is-stamp .t6-hero-unit { display: none; }
+.t6-hero.is-stamp .t6-hero-score { font-size: 52px; }
 .t6-hero-score { font-size: 58px; font-weight: 800; line-height: 1; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
 .t6-hero-unit { font-size: 20px; font-weight: 500; color: var(--t6-dim); margin-left: 8px; }
 .t6-hero-sub { margin-top: 8px; font-size: 15px; color: #ffd166; min-height: 1.4em; }

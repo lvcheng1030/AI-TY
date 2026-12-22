@@ -215,7 +215,7 @@ export function update(dt, p) {
     if (panelMode) {
       hintEl.classList.remove('on');
     } else if (near && near.kind === 'plate') {
-      hintEl.textContent = `盲文牌 · 按 E 触摸（${read.has(near.plate.id) ? '已读' : '未读'}）`;
+      hintEl.textContent = `盲文牌 · 按 E 触摸（${read.has(near.plate.id) ? '已读' : '未读'}）· 按 H 看盲文对照表`;
       hintEl.classList.add('on');
     } else if (near && near.kind === 'door' && !solved) {
       hintEl.textContent = solved ? '' : '门禁 · 按 E 输入三位密码';
@@ -295,7 +295,7 @@ function openPlate(plate) {
   keypadEl.classList.remove('on');
   panelEl.querySelector('#t6-braille-sub').textContent =
     '手指从左到右摸过 2×3 的凸点：上面亮的是摸到的点。下面是翻译。';
-  closeHintEl.textContent = '按 E 或 Esc 收回手';
+  closeHintEl.textContent = '按 E 或 Esc 收回手 · 按 H 看盲文对照表';
 
   keypadDisplay.textContent = '';
   panelEl.querySelector('#t6-braille-msg').textContent = '';
@@ -316,7 +316,7 @@ function openKeypad() {
   textEl.textContent = '请输入三位密码';
   panelEl.querySelector('#t6-braille-sub').textContent =
     '用数字键输入（或点下面的按钮），回车确认。';
-  closeHintEl.textContent = '按 Esc 或 E 收回手';
+  closeHintEl.textContent = '按 Esc 或 E 收回手 · 按 H 看盲文对照表';
   panelEl.querySelector('#t6-braille-msg').textContent = '';
 
   keypadEl.classList.add('on');
