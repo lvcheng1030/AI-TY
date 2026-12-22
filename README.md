@@ -59,6 +59,8 @@
 | 第三关不计分、不写全局最佳、无超时；结算显示「听印 N / 3」 | 演示视频本体待上传 GitHub Release（观看页 `video/index.html` 已落盘） |
 | 双模态声音辅助显示（默认 v2，`?sound=legacy` 可切回）；`?perf=1` 性能浮层 / 弱机降级 | 合并后回归：0 失败、无阻断性合并回归（`implementation/merge-test-report.md`） |
 
+**参考修订 v2（最新，2026-12-22 晚）**：`npm test` **105/105**、`check_scene3` **185/185**、全链路 e2e **270 项 0 失败（281.9s，10 张截图）**、`--only=s3` 187、`--only=s1,s2` 101、`--only=regress` 145；预载 S1 40/40、S2 50/50、S3 75/75，console / runtime / HTTP 0。详见 [`implementation/v2-reference-test-report.md`](implementation/v2-reference-test-report.md)。下文凡写「合并后」的数字，是 v2 前主版本的历史记录。
+
 实现证据：`implementation/audit.md`、`core-runtime.md`、`ui-flow.md`、`audio.md`、`bug-review.md`。**合并后（merge `origin/main`=`8a6f338`）的最终回归见 `implementation/merge-test-report.md`（2026-12-22，0 失败、无阻断性合并回归）**：`pnpm test` **105/105**、`check_scene3` **183/183**、全链路 e2e **243 项 0 失败（279.7s）**、`--only=s3` **170 项 0 失败（237.1s）**、`--only=s1` 55 项、`--only=h2` 55 项；预载 S1 40/40、S2 50/50、S3 74/74，materials 14/14、missing 0，console / runtime / HTTP 0。合并前最后一轮记录在 `implementation/test-report.md`（2026-12-22 03:40 左右，**历史**）：`tests/listening.test.js` 18/18、`tests/session-regression.test.js` 1/1、`npm test` 54/54、`check_scene3` 183/183、全链路 e2e 241 项 0 失败（285.1s）、`--only=s3` 170 项、`--only=regress` 131 项——**这些是合并前数字**。无参数 `node --test` 的 107 tests / 105 pass / 2 fail 是 2 个旧浏览器页测试（`tests/intents.test.js`、`tests/world.test.js`，`document is not defined`），不在 `npm test` 清单，非合并回归。合并前第一轮审查的 H1 / H2 / H3 / M1 / M3 已修复并由 bug-reviewer 复测 Fixed（`implementation/bug-review.md` §0.1）；仍开放的 M2 / L1 / L2 与合并后新观察见「已知边界」。
 
 交付材料：`docs/作品说明.md`、`docs/demo-script.md`、`docs/venue-setup.md`、`materials/README.md`、`video/index.html`（观看页）。
