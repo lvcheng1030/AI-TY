@@ -24,7 +24,7 @@ const CAM_HEIGHT = 1.6;
 const CAM_PITCH = (12 * Math.PI) / 180;
 const FOV_DEG = 62;
 
-const CANE_RANGE = 5.5;
+let CANE_RANGE = 5.5;   // 天气可改（雾夜/雨夜缩小显像范围）
 const RING_MS = 950;
 const WAVE_ALPHA = 0.13;
 
@@ -39,6 +39,16 @@ const MERIDIAN_STEPS = 26;
 const MERIDIAN_PHI_MIN = Math.PI / 3;
 
 const ATTENTION_MAX = 6;
+
+/** 随机天气改「能见度」：显像范围按倍率缩放（1 = 默认 5.5 米）。 */
+export function setCaneRange(mult) {
+  const m = Number(mult);
+  CANE_RANGE = Number.isFinite(m) && m > 0 ? 5.5 * m : 5.5;
+}
+
+export function getCaneRange() {
+  return CANE_RANGE;
+}
 
 const DEBUG = typeof location !== 'undefined'
   && new URLSearchParams(location.search).get('debug') === '1';

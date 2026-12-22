@@ -38,6 +38,7 @@ import * as scene from '../world/scene.js';
 import * as session from '../game/session.js';
 import * as sonar from './sonar.js';
 import * as story from './story.js';
+import * as weather from '../game/weather.js';
 
 /* ------------------------------------------------------------
  * 常量
@@ -804,7 +805,7 @@ function updateStatus() {
 
 function writeStatus() {
   const elapsed = S.startedAt ? Math.max(0, (now() - S.startedAt) / 1000) : 0;
-  const title = S.sceneTitle || '未载入场景';
+  const title = (S.sceneTitle || '未载入场景') + weather.label();
 
   if (S.els.statusMain) {
     S.els.statusMain.textContent = `${title} · 已用时 ${formatTime(elapsed)}`;
@@ -984,6 +985,8 @@ function fillResult(r) {
     ['语音识别失败', String(r.asrFailures)]
   ];
   if (best) rows.push(['最佳成绩', `${best.grade} · ${best.score} 分`]);
+  const wsum = weather.summary();
+  if (wsum) rows.push(['本局天气', wsum]);
 
   const dl = S.els.resStats;
   dl.textContent = '';
@@ -1353,6 +1356,7 @@ const TEMPLATE = `
     <h2>先戴上耳机</h2>
     <p class="t6-mini">整局约一分钟：从宿舍门口走到教学楼。外放听不出方向，等于白玩。</p>
     <p class="t6-mini"><strong>限时挑战：45 秒内到校</strong> —— 越快，评级越高；超时每秒扣 1 分。破纪录会有「新纪录」。</p>
+    <p class="t6-mini">每晚的夜况随机：<strong>晴 / 雾 / 雨 / 风</strong> —— 显像范围与声场都不一样。</p>
     <div class="t6-row">
       <button type="button" id="t6-ear-left">左耳</button>
       <button type="button" id="t6-ear-right">右耳</button>
