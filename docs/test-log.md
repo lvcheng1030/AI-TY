@@ -7,6 +7,42 @@
 > 只记真实发生的事。没测的不要写；测了但还没结论的，就写"待补"。
 
 
+## T-019 · 演示视频存放规划：GitHub Release + 观看页
+
+| 项 | 值 |
+| --- | --- |
+| 日期 | 2026-12-22 |
+| 来源 | 需求：在 GitHub 上规划演示视频网址，之后由队友上传 |
+| 验证 | 观看页占位 + 本地兜底加载 6/6；无运行期异常 |
+
+### 一、规划
+
+视频体积通常大于 git 的舒适区（GitHub 仓库单文件硬上限 100 MB），所以：
+
+- **存放**：GitHub Release，tag `demo-video`，附件名固定为 `demo.mp4`（Release 单文件上限 2 GB）；
+- **对外网址**（可填报名表）：https://lvcheng1030.github.io/AI-TY/video/
+- **队友上传入口**：https://github.com/lvcheng1030/AI-TY/releases/new?tag=demo-video
+- **视频直链**：https://github.com/lvcheng1030/AI-TY/releases/download/demo-video/demo.mp4
+
+### 二、实现
+
+- 新增 `video/index.html`（GitHub Pages 观看页）：黑底、与游戏同色；自动先尝试
+  Release 直链；Release 未建时回退 `<仓库>/video/demo.mp4`；都没有则显示
+  「演示视频即将上线」，不会出现坏播放器。
+- `materials/README.md`：更新清单与上传步骤、URL、体积限制；明确视频不进 git。
+- 备用：< 100 MB 的视频也可以直接放 `video/demo.mp4` 并同步到 `gh-pages`（观看页会自动识别）。
+
+### 三、验证
+
+| 检查 | 实测 |
+| --- | --- |
+| 无视频时 | 标题「演示视频」，占位可见，video 隐藏 |
+| 临时放入 1.1 MB 样例 mp4 | 自动从 `./video/demo.mp4` 加载，duration 5.055s，占位隐藏、下载链接显示 |
+| 运行期异常 | 0 |
+| 临时文件 | 测试后已删除 |
+
+---
+
 ## T-018 · 盲道声纹方向：沿盲道走向 + 转身即时刷新
 
 | 项 | 值 |

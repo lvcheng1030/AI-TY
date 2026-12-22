@@ -1,7 +1,7 @@
 # 交付材料清单
 
 > 本目录放不能进代码的东西：展板源文件、视频、承诺书扫描件、现场照片。
-> 更新：2026-11-24
+> 更新：2026-12-22
 
 ## 一、清单
 
@@ -10,7 +10,7 @@
 | 1 | 作品说明 | ✅ `docs/作品说明.md` | 已写 |
 | 2 | AI 使用说明 | ✅ `docs/ai-usage.md` | 六段结构；导师与试听反馈待补 |
 | 3 | 原创承诺书 | ⬜ 待签字扫描 | 按赛事模板打印签署，扫描后放本目录 |
-| 4 | 演示视频（3 分钟） | ⬜ 待录制 | 分镜见下 |
+| 4 | 演示视频（3 分钟） | ⬜ 待上传 | GitHub Release `demo-video`（附件 `demo.mp4`）；观看页 `https://lvcheng1030.github.io/AI-TY/video/` |
 | 5 | 展板（80×180 cm） | ⬜ 待设计 | 文案见下，提前 4 天提交 |
 | 6 | 现场方案 | ✅ `docs/venue-setup.md` | 含设备清单与故障表 |
 | 7 | 离线包（U 盘） | ⬜ 待打包 | 整个仓库 + `assets/voice/` |
@@ -50,9 +50,24 @@
 ```
 materials/
   board/        展板源文件（ai/pdf）+ 导出 pdf
-  video/        成片 mp4（>5MB 的不要提交仓库，放网盘并在此写链接）
+  video/        本地成片备份（成片上传 GitHub Release，不提交仓库）
   signed/       承诺书扫描件
   photos/       现场照片（可选）
 ```
 
-> 超过 5 MB 的文件不进 git：放到网盘，把**链接与提取码**写进本文件的清单表。
+> 超过 5 MB 的文件不进 git。演示视频**不放网盘**，统一上传到 **GitHub Release**。
+
+### 演示视频上传（队友操作）
+
+1. 打开上传页（tag 已规划为 `demo-video`）：
+   https://github.com/lvcheng1030/AI-TY/releases/new?tag=demo-video
+2. 标题填「循声而至 · 演示视频」，Tag 保持 `demo-video`。
+3. 把成片拖进附件区，**附件文件名必须是 `demo.mp4`**。
+4. 点击「Publish release」。
+5. 对外观看页（可直接填进报名表）：https://lvcheng1030.github.io/AI-TY/video/
+   视频直链：https://github.com/lvcheng1030/AI-TY/releases/download/demo-video/demo.mp4
+
+- GitHub Release 单文件上限 2 GB；建议 1080p H.264，控制在 200 MB 以内。
+- 观看页会自动尝试 Release 里的视频；Release 还没建时显示「即将上线」。
+- 备用：< 100 MB 的视频也可以放到 `video/demo.mp4` 并同步到 `gh-pages`，
+  观看页会自动识别；但推荐用 Release，不撑大仓库。

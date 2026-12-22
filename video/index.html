@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>循声而至 · 演示视频</title>
+<meta name="description" content="循声而至：纯听觉驱动的无障碍主题互动游戏，3 分钟演示视频。">
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; min-height: 100%; background: #000; color: #e8e8ea; }
+  body {
+    font: 16px/1.7 -apple-system, "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
+    display: flex; justify-content: center;
+    padding: 32px 18px 56px;
+  }
+  main { width: min(960px, 100%); }
+  .eyebrow { margin: 0; color: #8d8d96; letter-spacing: .35em; font-size: 13px; }
+  h1 { margin: 6px 0 0; font-size: clamp(28px, 5vw, 46px); letter-spacing: .08em; }
+  .lead { margin: 12px 0 24px; color: #b8b8c2; max-width: 48em; }
+  .stage {
+    position: relative; width: 100%; aspect-ratio: 16 / 9;
+    background: #050507; border: 1px solid #23232c;
+    border-radius: 14px; overflow: hidden;
+  }
+  .stage video { width: 100%; height: 100%; display: block; background: #000; }
+  .pending {
+    position: absolute; inset: 0;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 8px; padding: 24px; text-align: center;
+    color: #9a9aa2;
+    background: radial-gradient(circle at 50% 40%, #111116 0, #000 70%);
+  }
+  .pending[hidden] { display: none; }
+  .pending .big { margin: 0; color: #e8e8ea; font-size: 18px; }
+  .pending p { margin: 0; }
+  .pending a { color: #ffd166; }
+  .actions { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; margin-top: 20px; }
+  a.button {
+    display: inline-block; padding: 10px 18px;
+    border: 1px solid #3a3a44; border-radius: 10px;
+    color: #e8e8ea; text-decoration: none;
+  }
+  a.button:hover { border-color: #8d8d96; }
+  .back { color: #cfcfd6; text-decoration: none; }
+  .back:hover { text-decoration: underline; }
+  .muted { margin: 18px 0 0; color: #7c7c86; font-size: 13px; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <p class="eyebrow">循声而至</p>
+  <h1>演示视频</h1>
+  <p class="lead">戴上耳机，屏幕全黑。你听不见的，就是他们看不见的。</p>
+
+  <div class="stage">
+    <video id="demo-video" controls playsinline preload="metadata" hidden></video>
+    <div id="demo-pending" class="pending">
+      <p class="big">演示视频即将上线</p>
+      <p>视频上传后刷新本页即可观看。</p>
+      <p><a href="https://github.com/lvcheng1030/AI-TY/releases">在 GitHub 查看发布页</a></p>
+    </div>
+  </div>
+
+  <div class="actions">
+    <a id="download-link" class="button" hidden
+       href="https://github.com/lvcheng1030/AI-TY/releases/download/demo-video/demo.mp4">下载 / 打开原视频</a>
+    <a class="back" href="../">← 返回游戏</a>
+  </div>
+
+  <p class="muted">建议佩戴耳机观看。游戏本体没有画面，视频里的声音就是作品的内容。</p>
+
+  <noscript>
+    <p>需要启用 JavaScript 才能播放；也可以直接前往
+      <a href="https://github.com/lvcheng1030/AI-TY/releases">GitHub Releases</a>。
+    </p>
+  </noscript>
+</main>
+
+<script>
+(() => {
+  const video = document.getElementById('demo-video');
+  const pending = document.getElementById('demo-pending');
+  const download = document.getElementById('download-link');
+
+  // 主位置：GitHub Release 附件（tag=demo-video，附件 demo.mp4）。
+  // 备用位置：仓库里的 video/demo.mp4（体积较小、且同步到网页分支时可用）。
+  const sources = [
+    'https://github.com/lvcheng1030/AI-TY/releases/download/demo-video/demo.mp4',
+    './demo.mp4'
+  ];
+
+  let index = 0;
+
+  function tryNext() {
+    if (index >= sources.length) {
+      pending.hidden = false;
+      video.hidden = true;
+      download.hidden = true;
+      return;
+    }
+    video.src = sources[index++];
+    video.load();
+  }
+
+  video.addEventListener('loadedmetadata', () => {
+    pending.hidden = true;
+    video.hidden = false;
+    download.hidden = false;
+    download.href = video.currentSrc || sources[0];
+  });
+
+  video.addEventListener('error', tryNext);
+
+  tryNext();
+})();
+</script>
+</body>
+</html>
