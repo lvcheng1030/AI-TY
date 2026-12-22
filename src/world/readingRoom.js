@@ -14,16 +14,16 @@ import { EVENTS } from '../core/contracts.js';
 import * as scene from './scene.js';
 import * as audio from '../audio/engine.js';
 import * as sounds from '../audio/soundEvents.js';
+import * as story from '../ui/story.js';
 
 const SCENE_ID = 'braille_reading_room';
 
-// 房间里的几个位置（x,z）：左右两侧书架边、靠窗桌。
+// 房间里的两个位置（x,z）：左右两侧书架边。
 // 不要求精确落在某个模型上 —— 只要听起来「从那边传来」就够了。
+// 只留翻书声：L_S2_IN_05 听见的是翻书，S2 outro 也把「刚才的翻书声」归到磁带上。
 const SPOTS = [
   { audio: 'page_turn_a', pos: [2.5, -5.3], gain: 0.62 },
-  { audio: 'page_turn_b', pos: [-2.6, -10.8], gain: 0.56 },
-  { audio: 'writing_a', pos: [3.1, -13.4], gain: 0.50 },
-  { audio: 'writing_b', pos: [-3.2, -4.0], gain: 0.50 }
+  { audio: 'page_turn_b', pos: [-2.6, -10.8], gain: 0.56 }
 ];
 
 const FIRST_MIN = 3.5;   // 进场后多久传来第一声（秒）
@@ -81,6 +81,10 @@ export function update(dt, p) {
   const cur = scene.getCurrent();
   if (!cur || cur.id !== SCENE_ID) return;
   if (!audio.isReady()) return;
+  // 开场字幕/outro 期间不盖环境小事件；门开后 braille.js 会 quiet()。
+  let storyOn = false;
+  try { storyOn = story.isActive() === true; } catch (_) {}
+  if (storyOn) return;
 
   clock += dt;
   if (clock < nextAt) return;
@@ -156,6 +160,11 @@ export function setSoundBus(bus) {
   v2Bus = bus || null;
 }
 
+/** 门解成功后立即静音：屋里没有人，翻书声只是刚才录在磁带里的那一段。 */
+export function quiet() {
+  disarm();
+}
+
 export function debugState() {
   const cur = scene.getCurrent();
   return {
@@ -169,4 +178,4 @@ export function debugState() {
   };
 }
 
-export default { init, update, setSoundBus, debugState };
+export default { init, update, setSoundBus, quiet, debugState };

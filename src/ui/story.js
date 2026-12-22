@@ -54,6 +54,7 @@ let currentVoiceId = null;
 let voiceDone = true;
 let pendingAdvance = false;
 let voiceGuard = 0;
+let currentHoldMs = 0;
 
 /* —— 开场剧情结束通知（给「字幕播完再播语音旁白」用）—— */
 let introFinishedFor = null;
@@ -240,7 +241,7 @@ function onVoiceDone() {
   autoAdvanceTimer = setTimeout(() => {
     autoAdvanceTimer = 0;
     if (active) goNext();
-  }, 480);
+  }, currentHoldMs > 0 ? currentHoldMs : 480);
 }
 
 function clearAutoAdvance() {
@@ -256,7 +257,9 @@ function normalizeLine(item) {
   if (item && typeof item === 'object') {
     return {
       text: item.text == null ? '' : String(item.text),
-      voice: typeof item.voice === 'string' && item.voice ? item.voice : null
+      voice: typeof item.voice === 'string' && item.voice ? item.voice : null,
+      // 可选：这句念完后刻意留白（毫秒）。S2 的 2.2 秒磁带空白靠它真的停下来。
+      holdAfterMs: Number(item.holdAfterMs) > 0 ? Number(item.holdAfterMs) : 0
     };
   }
   return { text: '', voice: null };
@@ -317,6 +320,7 @@ function renderLine() {
   const item = queue[idx] || { text: '', voice: null };
   fullLine = item.text;
   currentVoiceId = item.voice;
+  currentHoldMs = Number(item.holdAfterMs) > 0 ? Number(item.holdAfterMs) : 0;
   voiceDone = !item.voice;
   shown = 0;
   textEl.textContent = '';

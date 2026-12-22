@@ -762,10 +762,10 @@ function ensureLayer() {
       '<div style="font-size:26px;font-weight:700;color:#e3cccc;letter-spacing:.06em;margin-bottom:22px;">' +
         '那一声刹车，没有跟着你回来。' +
       '</div>' +
-      '<p style="margin:0 0 10px;">你只是多走了几步。</p>' +
-      '<p style="margin:0 0 26px;color:#c98f8f;">他们却没能再站起来。</p>' +
+      '<p style="margin:0 0 10px;">三十年前，也有人多走了几步。</p>' +
+      '<p style="margin:0 0 26px;color:#c98f8f;">他们没能再回来。</p>' +
       '<p style="margin:0 0 30px;color:#7d6868;font-size:14px;">' +
-        '警笛、议论、脚步声 —— 都留在了身后。<br>可你知道，它们不会真的消失。' +
+        '警笛、议论、脚步声 —— 都留在了身后。<br>可有些声音，不会真的消失。' +
       '</p>' +
       '<p style="margin:0 0 30px;color:#8f7a7a;font-size:14px;">' +
         '阅览室里，那份没写完的旧资料，最后一页还空着。<br>现在你知道，该往里面写什么了。' +

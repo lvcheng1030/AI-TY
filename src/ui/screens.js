@@ -101,7 +101,7 @@ const NEXT_LEVELS = {
  * 保证"看得见的"与"听得见的"声明是同一份，不会各写各的。
  */
 const FICTION_NOTE =
-  '本关人物、旧资料、磁带与事故均为虚构；校史与校园信息参考公开资料；路线为压缩设计，非实景测绘。';
+  '本关人物、旧资料、磁带、西门与西门外路口、事故均为虚构，不对应真实校门或校史事件；校史与校园信息参考公开资料；路线为压缩设计，非实景测绘；夜间入校为剧情设定。';
 
 /**
  * 非游戏屏幕上必须拦下的键。
@@ -1276,7 +1276,7 @@ function resultLine(r) {
     if (sid === 'dorm_to_teach') {
       try {
         if (tasks.isDone('reach_teach')) {
-          return '你到了教学楼。值班室没有人，窗台上压着 321 号借阅条：借阅人，陈老师。';
+          return '你到了教学楼。值班室没有人，窗台上压着 321 号借阅条：借阅人，陈砚。';
         }
       } catch (_) {}
     }
@@ -1284,13 +1284,13 @@ function resultLine(r) {
   }
 
   if (sid === 'dorm_to_teach') {
-    return '你到了教学楼。值班室没有人，窗台上压着 321 号借阅条：借阅人，陈老师。';
+    return '你到了教学楼。值班室没有人，窗台上压着 321 号借阅条：借阅人，陈砚。';
   }
   if (sid === 'braille_reading_room') {
-    return '磁带停了。最后一页还空着；背面的便条，指向四牌楼。';
+    return '磁带停了。最后一页还空着；书里的便条，指向四牌楼。';
   }
   if (sid === 'sipailou_last_beat') {
-    return '最后一页写完了。三格听印都满了；明天要交的《校园夜路》，可以交了。';
+    return '最后一页，写下了今晚听见的这一行。三格听印都满了；明天要交的《校园夜路》调查，可以交了。';
   }
   return '你走到了教学楼门口。这一局，走完了。';
 }
@@ -1301,13 +1301,13 @@ function summaryText(r) {
   // 第三关：不提评级/得分/最佳，改报听印，并带上与 DOM 同一句虚构声明。
   if (isLastBeat()) {
     const st = stampProgress();
-    return `本局结束。用时 ${formatTime(r.elapsed)}，听印 ${st.done} 个，共 ${st.total} 个，${done}，` +
+    return `${resultLine(r)} 本局结束。用时 ${formatTime(r.elapsed)}，听印 ${st.done} 个，共 ${st.total} 个，${done}，` +
            `敲杖 ${r.caneProbes} 次，被提示 ${r.hints} 次，语音识别失败 ${r.asrFailures} 次。` +
            FICTION_NOTE;
   }
 
   const g = computeGrade(r);
-  return `本局结束。评级 ${g.grade}，得分 ${g.score} 分。用时 ${formatTime(r.elapsed)}，${done}，` +
+  return `${resultLine(r)} 本局结束。评级 ${g.grade}，得分 ${g.score} 分。用时 ${formatTime(r.elapsed)}，${done}，` +
          `敲杖 ${r.caneProbes} 次，被提示 ${r.hints} 次，语音识别失败 ${r.asrFailures} 次。`;
 }
 
@@ -1636,7 +1636,7 @@ const TEMPLATE = `
     <h2>盲文告示牌 · 当心车</h2>
     <p class="t6-mini">牌面不念中文，是盲文点阵（拼音字母和数字）。<kbd>E</kbd> 读牌 → <kbd>H</kbd> 翻开「盲文对照表」自己对照 → 选出它的意思。</p>
     <p class="t6-mini">右手边是马路：偶尔有车真的开过去，走在马路上会被撞 —— 别走到马路上。</p>
-    <p class="t6-mini">三关开场都有预录人声与字幕，会自动翻页；按 <kbd>Esc</kbd> 可跳过。第三关没有时限：听满回声、风、点拍三格听印，再走向西门，把最后一页写完。</p>
+    <p class="t6-mini">三关开场都有预录人声与字幕，会自动翻页；按 <kbd>Esc</kbd> 可跳过。第三关没有时限：听满回声、风、点拍三格听印；最后一页写什么，由你听完再定。</p>
     <p class="t6-mini t6-dim">可选辅助：<kbd>Alt</kbd>+<kbd>1</kbd> 字幕 · <kbd>Alt</kbd>+<kbd>2</kbd> 声纹 · <kbd>Alt</kbd>+<kbd>3</kbd> 振动 · <kbd>Alt</kbd>+<kbd>4</kbd> 提示音</p>
   </div>
 

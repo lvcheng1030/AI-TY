@@ -197,15 +197,15 @@ test('01 纯函数：inZone 圆心/边界/外侧、isFacing 180° 恒真与 60°
   assert.deepEqual(listening.missingStampIds(stamps, new Set(['echo', 'wind', 'beat'])), []);
 });
 
-test('02 voiceLineIds：18 条全在 lines.json，且排除 greenFx / recordFx / outro', () => {
+test('02 voiceLineIds：19 条全在 lines.json，且排除 greenFx / recordFx / outro', () => {
   setup();
   const ids = listening.voiceLineIds();
-  assert.equal(ids.length, 18, 'listening voiceLineIds 应为 18 条（去重后）');
+  assert.equal(ids.length, 19, 'listening voiceLineIds 应为 19 条（去重后）');
   for (const id of ids) assert.ok(Object.hasOwn(LINES, id), `voiceLineIds 含非台词 id: ${id}`);
   for (const bad of ['crossing_green', 'record_click', 'sipailou_last_beat']) {
     assert.equal(ids.includes(bad), false, `${bad} 不是台词，不应进 voiceLineIds`);
   }
-  for (const want of ['L_S3_ZONE_HALL', 'L_TASK_ECHO', 'L_S3_WEST_MISSING', 'L_S3_MISS_ECHO', 'L_S3_RECORD', 'L_S3_DONT_KNOCK']) {
+  for (const want of ['L_S3_ZONE_HALL', 'L_TASK_ECHO', 'L_S3_WEST_MISSING', 'L_S3_MISS_ECHO', 'L_S3_RECORD', 'L_S3_DONT_KNOCK', 'L_S3_WEST_GO']) {
     assert.ok(ids.includes(want), `voiceLineIds 应含 ${want}`);
   }
   assert.equal(new Set(ids).size, ids.length, 'voiceLineIds 无重复');
@@ -454,6 +454,7 @@ test('10 缺印西门：只 echo+wind 时读 sign_west 只提示、不盖章、6
   assert.ok(wIdx >= 0, '读 sign_west 先播牌文 L_S3_WEST');
   assert.ok(missIdx > wIdx, '随后播 L_S3_WEST_MISSING');
   assert.ok(beatIdx > missIdx, '再播缺的那枚 L_S3_MISS_BEAT（按 stamps 顺序）');
+  assert.equal(rec.speak.includes('L_S3_WEST_GO'), false, '缺印不得播 L_S3_WEST_GO');
   assert.equal(rec.speak.includes('L_S3_MISS_ECHO'), false, '已拿到 echo，不应提示缺 echo');
   assert.equal(rec.speak.includes('L_S3_MISS_WIND'), false, '已拿到 wind，不应提示缺 wind');
   assert.equal(stampById('beat').got, false);
@@ -498,6 +499,8 @@ test('11 三印 + 西门：补发 bypass_barrier → voice→green(3s)→outro�
   // 绕过围挡（没走 avoid 状态机）→ 读西门时补发一次 bypass_barrier + L_TASK_BARRIER
   assert.equal(count(rec.done, 'bypass_barrier'), 1, '应补发 bypass_barrier 1 次');
   assert.equal(count(rec.speak, 'L_TASK_BARRIER'), 1, '应播 L_TASK_BARRIER');
+  assert.equal(count(rec.speak, 'L_S3_WEST_GO'), 1, '满印读西门应播 L_S3_WEST_GO 恰好 1 次');
+  assert.ok(rec.speak.indexOf('L_S3_WEST_GO') > rec.speak.indexOf('L_S3_WEST'), '顺序：L_S3_WEST → L_S3_WEST_GO');
   assert.equal(dBg().west, 'voice', '读西门后进入 voice 阶段（等 L_S3_WEST 收尾）');
   assert.equal(count(rec.done, 'write_last_page'), 0, 'outro 之前不得发 write_last_page');
   assert.equal(session.isRunning(), true);

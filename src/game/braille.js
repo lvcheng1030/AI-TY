@@ -19,6 +19,7 @@ import * as scene from '../world/scene.js';
 import * as player from '../world/player.js';
 import * as audio from '../audio/engine.js';
 import * as story from '../ui/story.js';
+import * as readingRoom from '../world/readingRoom.js';
 
 /* ------------------------- 状态 ------------------------- */
 
@@ -340,6 +341,7 @@ function submitCode() {
   }
   if (entry === code) {
     solved = true;
+    try { readingRoom.quiet(); } catch (_) {}
     closePanel();
     panelEl.querySelector('#t6-braille-msg').textContent = '';
 

@@ -203,13 +203,15 @@ ok(signIds.has(wg.signId), 'westGate.signId ∈ signs', wg.signId);
 ok(taskIds.has(wg.taskId), 'westGate.taskId ∈ tasks', wg.taskId);
 eq(wg.taskId, 'write_last_page', 'westGate.taskId === write_last_page');
 eq(wg.signId, 'sign_west', 'westGate.signId === sign_west');
-eq(wg.recordLine, 'L_S3_RECORD', 'westGate.recordLine === L_S3_RECORD');
+  eq(wg.recordLine, 'L_S3_RECORD', 'westGate.recordLine === L_S3_RECORD');
+  eq(wg.goLine, 'L_S3_WEST_GO', 'westGate.goLine === L_S3_WEST_GO');
 eq(wg.recordLine, reaches[reaches.length - 1].line, 'recordLine 与 write_last_page.line 一致');
 eq(wg.outro, scene3.id, 'westGate.outro === scene3.id（story.playOutro 的键）');
 eq(story3.sceneId, wg.outro, 'story3.sceneId === westGate.outro');
 ok(lineIds.has(wg.zoneLine), 'westGate.zoneLine ∈ lines.csv', wg.zoneLine);
 ok(lineIds.has(wg.missingLine), 'westGate.missingLine ∈ lines.csv', wg.missingLine);
-ok(lineIds.has(wg.recordLine), 'westGate.recordLine ∈ lines.csv', wg.recordLine);
+  ok(lineIds.has(wg.recordLine), 'westGate.recordLine ∈ lines.csv', wg.recordLine);
+  ok(lineIds.has(wg.goLine), 'westGate.goLine ∈ lines.csv', wg.goLine);
 eq(JSON.stringify(Object.keys(wg.missing || {}).sort()), JSON.stringify([...stampIds].sort()),
   'westGate.missing 的 key === stamp ids（echo/wind/beat）');
 for (const [k, v] of Object.entries(wg.missing || {})) ok(lineIds.has(v), `westGate.missing.${k} ∈ lines.csv`, v);
@@ -226,12 +228,12 @@ for (const s of L.stamps || []) {
 }
 for (const h of L.hints || []) if (h.line) listeningLineIds.add(h.line);
 if (L.allDoneLine) listeningLineIds.add(L.allDoneLine);
-for (const k of ['zoneLine', 'missingLine', 'recordLine']) if (wg[k]) listeningLineIds.add(wg[k]);
+for (const k of ['zoneLine', 'missingLine', 'recordLine', 'goLine']) if (wg[k]) listeningLineIds.add(wg[k]);
 for (const v of Object.values(wg.missing || {})) if (v) listeningLineIds.add(v);
 let badLine = [];
 for (const id of listeningLineIds) if (!lineIds.has(id)) badLine.push(id);
 ok(badLine.length === 0, 'listening 的所有台词 id 都在 lines.csv', badLine);
-eq(listeningLineIds.size, 18, 'listening 台词 id 去重后 18 条（与 listening.voiceLineIds() 一致）');
+eq(listeningLineIds.size, 19, 'listening 台词 id 去重后 19 条（与 listening.voiceLineIds() 一致）');
 ok(listeningLineIds.has('L_S3_ZONE_HALL') && listeningLineIds.has('L_S3_RECORD') && listeningLineIds.has('L_S3_MISS_BEAT'),
   'listening 台词集合覆盖 zone / record / missing');
 
@@ -287,12 +289,12 @@ ok((scene1.tasks || []).every((t) => t.id !== 'sign_slip'), 'sign_slip 不是任
 /* ============================== 5. lines / 语音 / 音效资产 ============================== */
 section('5. lines.csv / lines.json / manifest / 语音 mp3 / 音效 MANIFEST');
 eq(JSON.stringify(csvHeader), JSON.stringify(['id', 'text', 'voice', 'scene']), 'lines.csv 表头 id,text,voice,scene');
-eq(csv.length, 114, 'lines.csv 114 条');
-eq(lineIds.size, 114, 'lines.csv id 无重复');
+eq(csv.length, 115, 'lines.csv 115 条');
+eq(lineIds.size, 115, 'lines.csv id 无重复');
 ok(csv.every((r) => r.id && r.text.trim() && r.voice), 'lines.csv 每行 id/text/voice 非空');
 
 const voiceFiles = readdirSync(P('assets/voice')).filter((f) => f.endsWith('.mp3'));
-eq(voiceFiles.length, 114, 'assets/voice 下 114 个 mp3');
+eq(voiceFiles.length, 115, 'assets/voice 下 115 个 mp3');
 const missingVoice = [];
 const badVoice = [];
 for (const r of csv) {
@@ -309,11 +311,11 @@ ok(badVoice.length === 0, '所有 mp3 非空且帧头正常（ID3 / MPEG sync）
 const extraMp3 = voiceFiles.filter((f) => !lineIds.has(f.slice(0, -4)));
 ok(extraMp3.length === 0, 'assets/voice 没有 lines.csv 之外的多余 mp3', extraMp3.slice(0, 10));
 
-eq(Object.keys(linesJson).length, 114, 'content/lines.json 114 条');
+eq(Object.keys(linesJson).length, 115, 'content/lines.json 115 条');
 ok(csv.every((r) => linesJson[r.id] === r.text), 'lines.json 与 lines.csv 的 id→text 完全一致');
 ok(Object.keys(linesJson).every((id) => lineIds.has(id)), 'lines.json 没有多余 id');
 
-eq(Object.keys(voiceManifest).length, 114, 'assets/voice/manifest.json 114 条');
+eq(Object.keys(voiceManifest).length, 115, 'assets/voice/manifest.json 115 条');
 let manifestBad = [];
 for (const r of csv) {
   const m = voiceManifest[r.id];
