@@ -3,7 +3,7 @@
 > 主持人／总编辑：story-chair ｜ 2026-12-23 ｜ 只写本文件；未改游戏、未重录、未推送
 > 基准：`AI-TY-story-v2/content/lines.csv`（115 条，v2 已上线）、`00-brief.md`、`01-references-lead.md`、`01-references.md`、`02-reality-audit.md`、`03-blind-experience.md`、`04-institution-reality.md`、`05-redteam.md`、`06-character-reality.md`、`optimization-20261222/08-web-informed-v2.md`。
 > 引用简写：`02①`＝02-reality-audit §1 第①条；`03 §3.2`、`04 §5.3`、`05 A/B`、`06 §2.3` 同理。`v2` 指 `AI-TY-story-v2/content/lines.csv` 当前文本。外部链接均转引自 01／03／04 的 2026-12-23 检索，本稿未另行抓取。
-> 本文是**提案**，不是施工记录。改句均为可粘贴文本；落地后须重录、同步 manifest，并重跑 `check_scene3`、`npm test`、e2e。
+> 本文是 v3 现实向修订的提案原稿；**2026-12-23 已按其中推荐的 B-lite（P0＋P1）实施并上线**。实际落地与测试见 `../implementation/v3-realism-test-report.md`。
 
 ---
 
