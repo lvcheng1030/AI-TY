@@ -1,6 +1,6 @@
 # v3 现实向剧情 · 详细走读（按推荐的 B-lite：P0＋P1）
 
-> **口径**：这是上一轮现实向研讨后推荐的 **B-lite 改后剧情**（`00-realism-synthesis.md` §5 的 P0＋P1），**目前仍是提案，没有实施**；线上仍是 v2。  
+> **口径**：这是按上一轮推荐的 **B-lite 改后剧情**（`00-realism-synthesis.md` §5 的 P0＋P1）**已落地并上线的 v3 版本**（2026-12-23）；以下文本与线上 `AI-TY-story-v2` / `AI-TY` 一致。  
 > 读法：按时间顺序把一整晚重新讲一遍；**粗体**是 v3 新改/新增的句子或动作，引号里是可直接听到的台词（`L_*` 为台词 ID，方便对照）。未提到的段落保持 v2 原样。
 
 ---
@@ -203,7 +203,7 @@ v3 改成：**老师没有派你去。是你自己选了没人选的题，他劝
 - **P1**：6 句重录＋1 句新增（`L_S3_GREEN_AFTER`）＝7 条，120→121。P1 就是上面“旧资料室/A 面到头/灯次/旧借阅条/厚卡/电动车”等现实细节。
 - 非语音：`screens.js` 的 `FICTION_NOTE`、S3 `resultLine`、教程一句；`check_scene3` 计数、e2e 时长/预载、README/作品说明/credits 声明。
 - **不动行为逻辑**：`listen` 触发、`holdAfterMs`、`readingRoom`、门锁、三听点、单结局全部不变。
-- **现在仍未实施**：线上是 v2；`story-design/realism-20261223/00-realism-synthesis.md` §5 是逐句替换表，可直接照做。
+- **已实施**：线上已是 v3；文本、语音、测试与上线见 `../implementation/v3-realism-test-report.md` 与 README。
 
 ---
 
