@@ -1,6 +1,6 @@
 {
   "id": "braille_reading_room",
-  "title": "盲文阅览室 · 夜",
+  "title": "旧资料室 · 夜",
   "duration": [90, 240],
   "start": { "x": 0, "z": 0, "heading": 0 },
 
@@ -52,7 +52,7 @@
     "door": {
       "id": "reading_room_door",
       "pos": [0, -16.0],
-      "label": "盲文阅览室的门"
+      "label": "旧资料室的门"
     }
   }
 }

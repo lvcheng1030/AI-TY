@@ -6,15 +6,15 @@
 
 **🎮 在线直接玩：** <https://lvcheng1030.github.io/AI-TY/> — 无需安装，浏览器直接运行；建议戴耳机。三关直达：<https://lvcheng1030.github.io/AI-TY/?scene=scene2> · <https://lvcheng1030.github.io/AI-TY/?scene=scene3>
 
-> **2026-12-22 晚 · 参考修订 v2**：按《听见天堂》《逆光飞翔》《推拿》《海边的曼彻斯特》《永恒和一日》《看火人》等 9 部作品重新校过一次剧情——阿宁、阿遥、陈砚三十年前是同学（陈砚＝今天的陈老师）；旧事不是秘密；最后一页只补你今晚听见的一行；满三格听印才按过街按钮；新增第 115 条语音 `L_S3_WEST_GO`。详见 [参考修订说明](story-design/optimization-20261222/08-web-informed-v2.md) 与 [v2 测试报告](implementation/v2-reference-test-report.md)。
+> **2026-12-23 · 现实向修订 v3（B-lite）**：按《失明日记》《地久天长》《一次别离》《三块广告牌》《寂静人生》等新参照再修一次剧情——**老师没有派你，是你选了、他劝过你换题；旧事有公开后果；最后一页另起空白续页；磁带翻 B 面录音；三人当年都是学生，都看不见**。共 121 条语音。详见 [现实向研讨总综合](story-design/realism-20261223/00-realism-synthesis.md)、[v3 剧情走读](story-design/realism-20261223/00-v3-story-walkthrough.md) 与 [v3 测试报告](implementation/v3-realism-test-report.md)。（v2 说明见 [08-web-informed-v2.md](story-design/optimization-20261222/08-web-informed-v2.md)）
 
 ## 三关
 
 | 关 | 标题 | 地图 | 这一关做什么 | 交给下一关 |
 | --- | --- | --- | --- | --- |
-| 第一关 | 《夜路》 | `dorm_to_teach` 宿舍 → 教学楼 | 三块**盲文告示牌**（`sign_guide` / `sign_bikes` / `sign_corner`）：按 `E` 读牌 → 按 `H` 翻盲文对照表 → 3 选 1 答出牌意（答对 `sign_bikes` 才算读牌）；绕开占道的自行车、重新踩回盲道；到教学楼值班室窗台按 `E` 读 321 号借阅条（借阅人陈砚、逾期未还、背面三格空白）。陈老师的电话里说：「拿了条就走。别走西门。」 | 321 号借阅条；草地里「那一声」的暗线 |
-| 第二关 | 《最后一页》 | `braille_reading_room` 盲文阅览室 · 夜 | 按 `E` 摸三块盲文数字牌（`H` 可开对照表），输入 321 开门的密码；听陈老师的磁带（留了两秒二空白）；读旧资料末页「西门外 · 十字路口」、封皮三个名字（阿宁、阿遥、陈砚；陈砚就是陈老师）与四牌楼便条 | 旧资料、磁带里那两秒二、三格听印与四牌楼三处听点 |
-| 第三关 | 《最后一拍》 | `sipailou_last_beat` 四牌楼 · 夜 | 南大门 → 中央大道 → 涌泉池 · 大礼堂 → 六朝松 → 梅庵 → 西门（虚构）。按 `E` 读听点牌并完成三处「听」：**回声**（大礼堂前敲杖）、**风**（六朝松前站定、不敲树）、**点拍**（梅庵听三拍两拍一拍，再敲一下接最后一拍），各得一枚听印；三印齐后读西门牌，听「绿灯，请通行」，补完最后一页并按下录音键 | 无下一关；单结局，321 号借阅条夹回书里 |
+| 第一关 | 《夜路》 | `dorm_to_teach` 宿舍 → 教学楼 | 三块**盲文告示牌**（`sign_guide` / `sign_bikes` / `sign_corner`）：按 `E` 读牌 → 按 `H` 翻盲文对照表 → 3 选 1 答出牌意（答对 `sign_bikes` 才算读牌）；绕开占道的自行车、重新踩回盲道；到教学楼值班室窗台按 `E` 读 321 号借阅条（借阅人陈砚、逾期未还、背面三格空白）。陈老师的电话里说：「拿了条就走。到了，给我发个消息。只到路沿，别过街。别走西门。」 | 321 号借阅条；草地里「那一声」的暗线 |
+| 第二关 | 《最后一页》 | `braille_reading_room` 旧资料室（曾兼盲文阅览）· 夜 | 按 `E` 摸三块盲文数字牌（`H` 可开对照表），输入 321 开门的密码；听陈老师的磁带（留了两秒二空白、A 面到头）；读旧资料末页「西门外 · 十字路口」、封皮三个名字（阿宁、阿遥、陈砚；三十年前都是学生，都看不见）、旧系刊与空白续页；四牌楼便条 | 旧资料、磁带里那两秒二、三格听印与四牌楼三处听点 |
+| 第三关 | 《最后一拍》 | `sipailou_last_beat` 四牌楼 · 夜 | 南大门 → 中央大道 → 涌泉池 · 大礼堂 → 六朝松 → 梅庵 → 西门（真实地名）。按 `E` 读听点牌并完成三处「听」：**回声**（大礼堂前敲杖）、**风**（六朝松前站定、不敲树）、**点拍**（梅庵听三拍两拍一拍，再敲一下接最后一拍），各得一枚听印；三印齐后读西门牌、按过街按钮等一个灯次，听「绿灯，请通行」，在空白续页上扎下新行，翻 B 面按下录音键 | 无下一关；单结局，321 号借阅条夹回书里 |
 
 三关是一条线：**取条 → 开锁 → 接棒**，也是 **路 → 听 → 接**。第 1 关借阅条上的「别走西门」，到第 2 关旧资料末页变成「西门外 · 十字路口」；第 2 关那卷留了两秒二空白的磁带，在第 3 关被「绿灯，请通行」接上；三处听点与「三、二、一——录音」接住 321 的倒数。隐藏关「那一声」（`content/scene_horror.json`）是第 1 关草地里的可选暗线，不进也能通关，第 3 关不读它的状态。
 
@@ -54,12 +54,14 @@
 | --- | --- |
 | 三张主地图 + 隐藏关；三关剧情与衔接；开始页三关入口、结算页「下一关」 | 合并后 e2e 未覆盖：H 对照表、盲文答错分支、`S_TOUCH` 触摸（仅单测）、S2 负向、perf / video 页（`implementation/merge-test-report.md` §4） |
 | 3 步开始页（耳机检查在第一步）+ 3 步方位校准；`E` 触摸 / 读牌（7 条 `S_TOUCH_*`）；`H` 盲文对照表（5 页）；三块盲文告示牌 3 选 1 | 无 `teleport` 的全程真实键走位、真人听感、真实读屏、浏览器真 TTS（`implementation/merge-test-report.md` §4） |
-| 115 条台词预渲染（`assets/voice/*.mp3`，约 4.53 MB；108 条三关版 + 7 条 `S_TOUCH_*`） | Android / iOS 真机未测；真实读屏软件未听 |
+| 121 条台词预渲染（`assets/voice/*.mp3`，约 5.07 MB；114 条三关版 + 7 条 `S_TOUCH_*`） | Android / iOS 真机未测；真实读屏软件未听 |
 | 第三关：回声 / 风 / 点拍三听点、三格听印、缺印提示、西门终章（绿灯 → 旧盲文 → 录音键） | 全流程人耳试听与噪音环境数据未做 |
 | 第三关不计分、不写全局最佳、无超时；结算显示「听印 N / 3」 | 演示视频本体待上传 GitHub Release（观看页 `video/index.html` 已落盘） |
 | 双模态声音辅助显示（默认 v2，`?sound=legacy` 可切回）；`?perf=1` 性能浮层 / 弱机降级 | 合并后回归：0 失败、无阻断性合并回归（`implementation/merge-test-report.md`） |
 
-**参考修订 v2（最新，2026-12-22 晚）**：`npm test` **105/105**、`check_scene3` **185/185**、全链路 e2e **270 项 0 失败（281.9s，10 张截图）**、`--only=s3` 187、`--only=s1,s2` 101、`--only=regress` 145；预载 S1 40/40、S2 50/50、S3 75/75，console / runtime / HTTP 0。详见 [`implementation/v2-reference-test-report.md`](implementation/v2-reference-test-report.md)。下文凡写「合并后」的数字，是 v2 前主版本的历史记录。
+**现实向修订 v3（最新，2026-12-23）**：`npm test` **105/105**、`check_scene3` **200/200**、全链路 e2e **298 项 0 失败（282.1s，10 张截图）**、`--only=s3` 215、`--only=s1,s2 --s2-hold` 123、`--only=regress` 167；预载 S1 40/40、S2 53/53、S3 78/78，console / runtime / HTTP 0。详见 [`implementation/v3-realism-test-report.md`](implementation/v3-realism-test-report.md)。
+
+**前一轮参考修订 v2（2026-12-22 晚，历史）**：`npm test` **105/105**、`check_scene3` **185/185**、全链路 e2e **270 项 0 失败（281.9s，10 张截图）**、`--only=s3` 187、`--only=s1,s2` 101、`--only=regress` 145；预载 S1 40/40、S2 50/50、S3 75/75，console / runtime / HTTP 0。详见 [`implementation/v2-reference-test-report.md`](implementation/v2-reference-test-report.md)。下文凡写「合并后」的数字，是 v2 前主版本的历史记录。
 
 实现证据：`implementation/audit.md`、`core-runtime.md`、`ui-flow.md`、`audio.md`、`bug-review.md`。**合并后（merge `origin/main`=`8a6f338`）的最终回归见 `implementation/merge-test-report.md`（2026-12-22，0 失败、无阻断性合并回归）**：`pnpm test` **105/105**、`check_scene3` **183/183**、全链路 e2e **243 项 0 失败（279.7s）**、`--only=s3` **170 项 0 失败（237.1s）**、`--only=s1` 55 项、`--only=h2` 55 项；预载 S1 40/40、S2 50/50、S3 74/74，materials 14/14、missing 0，console / runtime / HTTP 0。合并前最后一轮记录在 `implementation/test-report.md`（2026-12-22 03:40 左右，**历史**）：`tests/listening.test.js` 18/18、`tests/session-regression.test.js` 1/1、`npm test` 54/54、`check_scene3` 183/183、全链路 e2e 241 项 0 失败（285.1s）、`--only=s3` 170 项、`--only=regress` 131 项——**这些是合并前数字**。无参数 `node --test` 的 107 tests / 105 pass / 2 fail 是 2 个旧浏览器页测试（`tests/intents.test.js`、`tests/world.test.js`，`document is not defined`），不在 `npm test` 清单，非合并回归。合并前第一轮审查的 H1 / H2 / H3 / M1 / M3 已修复并由 bug-reviewer 复测 Fixed（`implementation/bug-review.md` §0.1）；仍开放的 M2 / L1 / L2 与合并后新观察见「已知边界」。
 
@@ -250,7 +252,7 @@ node tools/e2e_3act.mjs      # 三关端到端（需先起服务；默认 http:/
 | 空间音频 | Web Audio `PannerNode`（HRTF），靠方位与材质判断环境 |
 | 语音识别 | 浏览器 `webkitSpeechRecognition`，锁定 12 条指令 |
 | 意图理解 | 本地规则 + 同义词表，**三态置信**：直接执行 / 回述确认 / 拒答降级 |
-| 语音合成 | 构建期全量预渲染（115 条，edge-tts 转 mp3）；缺 mp3 时用 `content/lines.json` 的文本走浏览器 TTS 兜底，不会静音卡死 |
+| 语音合成 | 构建期全量预渲染（121 条，edge-tts 转 mp3）；缺 mp3 时用 `content/lines.json` 的文本走浏览器 TTS 兜底，不会静音卡死 |
 | 第三关听点 | `src/game/listening.js` 读取 `content/scene3.json` 的 `listening` 数据：三处「读牌 + 动作」→ 三枚听印；三印齐 + 读西门牌 → 西门终章（绿灯 → 旧盲文 → 录音键 → 结算） |
 | 盲文与触摸 | 主关卡三块告示牌是盲文点阵（拼音字母 + 数字）：`E` 读牌 → `H` 5 页对照表 → `3 选 1`；`E` 也摸 1.8 m 内障碍物（7 条 `S_TOUCH_*` 触感描述）；第二关 `E` 仍用于数字牌 / 门禁 |
 
@@ -306,7 +308,7 @@ src/
   config/               sound_map.yaml / subtitle_map.yaml / soundprint_style.json
 content/                三关场景（scene1/2/3）、隐藏关（scene_horror）、
                         剧情（story1/321/3）、台词（lines.csv / lines.json）、意图用例
-assets/                 语音 115 条（voice/）、声景与音效（amb/ sfx/）、_audio_src 生成脚本
+assets/                 语音 121 条（voice/）、声景与音效（amb/ sfx/）、_audio_src 生成脚本
 tools/                  tts_build.py 台词预渲染、check_scene3.mjs、e2e_3act.mjs、e2e_smoke.mjs
 docs/                   开发文档（见下）；demo-script.md 为 3 分钟讲解员手册
 implementation/         审计、实现报告、Bug 审查、测试报告（合并前 test-report、合并后 merge-test-report）
@@ -372,10 +374,10 @@ spike/                  技术验证页（一次性工具，双击即可运行�
 
 ## 许可与素材
 
-- **语音**：`content/lines.csv` 的 **115 条**台词由 **edge-tts 预渲染** 为 `assets/voice/*.mp3`（约 4.53 MB；108 条三关版 + 7 条 `S_TOUCH_*`；构建期生成，不是运行时依赖）；运行期只在 mp3 缺失时退回浏览器 TTS 读 `content/lines.json`。
+- **语音**：`content/lines.csv` 的 **121 条**台词由 **edge-tts 预渲染** 为 `assets/voice/*.mp3`（约 5.07 MB；114 条三关版 + 7 条 `S_TOUCH_*`；构建期生成，不是运行时依赖）；运行期只在 mp3 缺失时退回浏览器 TTS 读 `content/lines.json`。
 - **声景 / 音效**：原有 7 条声景 / 音效来自 freesound.org（CC0，逐条有来源链接、作者与许可证）；第三关新增 7 条（`spring_drip`、`hall_echo`、`pine_hollow`、`meian_beats`、`meian_last_beat`、`crossing_green`、`record_click`）**全部为合成拟音**（`assets/_audio_src/make_sfx.py`，固定种子可复现），不是实景或历史录音。
 - **盲文**：`H` 盲文对照表按标准英语一级盲文（Grade 1）的字母 / 数字符 / 大写符 / 常用标点自实现（`src/ui/braille-chart.js`），不复制第三方字表或图片；三块牌面为自写小写拼音，答案为自写中文。
 - **校史与东南大学文化**：参考 `story-design/research-seu.md` 的 **56 条** 公开来源（2026-12-22 访问；含东南大学官网、校史馆、四牌楼校区管委会、校友总会、图书馆等）；关键引用与事实边界见 `story-design/scene3-design.md` §10。
-- **虚构声明**：陈老师（陈砚）、阿宁、阿遥、321 号旧借阅条、旧资料《校园夜路》、磁带、西门外路口与事故均为虚构，不对应真实人物、馆藏或校史事件；校史与校园信息参考公开资料，**路线为压缩设计，非实景测绘**。
+- **虚构声明**：陈老师（陈砚）、阿宁、阿遥、旧资料室、旧系刊、321 号旧借阅条、旧资料《校园夜路》、磁带、西门外路口事故均为虚构，不对应真实人物、馆藏或校史事件；**四牌楼与西门为真实地名**；校史与校园信息参考公开资料；**路线、时间与门禁为压缩设计，非实景测绘**。
 - **引用红线**：不出现校徽；**不播校歌音频**，仅引用「六朝松下听箫韶」一句并署名王步高《东南大学校歌》；校训牌按公开校史资料写「止于至善」与 2002-03-29 确定；古琴点拍、回声、松风、过街提示音与录音键都是合成拟音，未使用非遗、校歌或真实路口录音。
 - 完整登记与致谢见 `content/credits.md`，提交前逐条核对。**只用 CC0 或明确允许商用的素材**——这项会被评审核查。

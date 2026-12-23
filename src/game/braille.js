@@ -311,7 +311,7 @@ function openKeypad() {
   panelMode = 'keypad';
   entry = '';
 
-  titleEl.textContent = '盲文阅览室的门 · 门禁';
+  titleEl.textContent = '旧资料室的门 · 门禁';
   cellsEl.innerHTML = '';
   panelEl.querySelector('#t6-braille-raw').textContent = '';
   textEl.textContent = '请输入三位密码';

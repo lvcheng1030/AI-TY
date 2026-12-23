@@ -1,5 +1,7 @@
 # 《循声而至》· 素材、文案与鸣谢
 
+> **v3 现实向修订（2026-12-23）**：剧情、语音与声明按 B-lite 再修；本条记录里的语音/测试数字已同步为 v3 的 121 条；详见 `../story-design/realism-20261223/00-realism-synthesis.md` 与 `../implementation/v3-realism-test-report.md`。
+
 > 文件所有者：T3（第 1 关阶段，见 `docs/tasks.md`）；2026-12-22 三关版 / 合并 main 后补记：〇、七节。
 > 对接：`content/scene1.json` 由 `src/world/scene.js` 载入；台词 id 与 `content/lines.csv`
 > 交叉核对（T5 的管线先落地，本文的牌子台词以它为准）。
@@ -20,22 +22,22 @@
 | 关 | 标题 | 场景 id | 地点 |
 | --- | --- | --- | --- |
 | 第 1 关 | 《夜路》 | `dorm_to_teach` | 宿舍 → 教学楼 |
-| 第 2 关 | 《最后一页》 | `braille_reading_room` | 盲文阅览室 · 夜 |
+| 第 2 关 | 《最后一页》 | `braille_reading_room` | 旧资料室（曾兼盲文阅览）· 夜 |
 | 第 3 关 | 《最后一拍》 | `sipailou_last_beat` | 四牌楼 · 夜（南大门 → 中央大道 → 涌泉池 · 大礼堂 → 六朝松 → 梅庵 → 西门） |
 | 隐藏关 | 「那一声」 | `horror_crossroad` | 西门外 · 十字路口（第 1 关草地可选暗线） |
 
-三关衔接：第 1 关取 321 号借阅条 → 第 2 关用 321 开盲文阅览室的门、听磁带、得旧资料与四牌楼便条 → 第 3 关听回声 / 风 / 点拍三处、集三格听印，到西门补完最后一页、按下录音键。完整剧情见 `../story-design/README.md`、`../story-design/final-plot.md`。
+三关衔接：第 1 关取 321 号借阅条 → 第 2 关用 321 开旧资料室的门、听磁带、得旧资料与四牌楼便条 → 第 3 关听回声 / 风 / 点拍三处、集三格听印，到西门在空白续页上补一行、翻 B 面按下录音键。完整剧情见 `../story-design/README.md`、`../story-design/final-plot.md`。
 
 ### 0.2 虚构与引用声明（全作口径）
 
-- **虚构**：陈老师（陈砚）、阿宁、阿遥、321 号旧借阅条、旧资料《校园夜路》、磁带、西门外路口与事故，全部为剧情虚构，不对应真实人物、馆藏、校史档案或真实校门 / 校史事件。「西门外 · 十字路口」与第三关终点为虚构地名；夜间入校为剧情设定。
+- **虚构**：陈老师（陈砚）、阿宁、阿遥、旧资料室、旧系刊、321 号旧借阅条、旧资料《校园夜路》、磁带、西门外路口事故，全部为剧情虚构，不对应真实人物、馆藏、校史档案或校史事件。**四牌楼与西门为真实地名**；路线、时间与门禁为压缩设计。
 - **校史事实**：建筑与校史信息参考公开资料（`../story-design/research-seu.md`，**56 条来源**，2026-12-22 访问）：南大门 1933 · 杨廷宝；大礼堂 1930-03 动工 / 1931-04 竣工；孟芳图书馆 1923、张謇题「图书馆」、今行政办公；六朝松为桧柏、相传六朝遗株、树心已空；梅庵 1916 / 1933、王燕卿设帐授古琴、梅庵琴派；校训「止于至善」出处与 2002-03-29 确定。
 - **路线为压缩设计，非实景测绘**：第三关盲道约 105 m（对应现实约 200 米中央大道等），方位顺序据公开资料整理，不是校园实测距离。
 - **不出现校徽**：不重绘、不变形、不做谜题、不拟声。
 - **不播校歌音频**：仅引「六朝松下听箫韶」一句，署名「王步高词《东南大学校歌》」；不改编旋律、不做恐怖触发、不混入提示音。
 - **合成拟音**：第三关新增 7 条音效（`spring_drip`、`hall_echo`、`pine_hollow`、`meian_beats`、`meian_last_beat`、`crossing_green`、`record_click`）全部为程序合成，不是实景 / 历史录音；未使用古琴、校歌、非遗或真实路口采样。`crossing_green` 为两声纯提示音（无人声），「绿灯，请通行。」由 `L_S3_GREEN` 预录语音负责。
 - **校训事实与克制表述**：「止于至善」按公开校史资料写（校训牌为可选读牌 `L_S3_MOTTO`，注明出自《礼记·大学》、2002-03-29 确定），不引申为校方释义；「六朝松只听风不敲」「孟芳只作可选读牌、不设借阅台 / 还书箱」「梅庵不是庙」。
-- **语音**：`content/lines.csv` 的 **115 条**台词由 **edge-tts 预渲染** 为 `assets/voice/*.mp3`（构建期合成，不是真人录音；108 条三关版 + 7 条 `S_TOUCH_*`；陈老师 / 磁带 / 旧盲文为 `yunjian` 音色）。
+- **语音**：`content/lines.csv` 的 **121 条**台词由 **edge-tts 预渲染** 为 `assets/voice/*.mp3`（构建期合成，不是真人录音；114 条三关版 + 7 条 `S_TOUCH_*`；陈老师 / 磁带 / 旧盲文为 `yunjian` 音色）。
 - **盲文**：`H` 盲文对照表按标准英语一级盲文（Grade 1）的字母 / 数字符 / 大写符 / 常用标点自实现（`src/ui/braille-chart.js`），不复制第三方字表或图片；主关卡三块牌面为自写小写拼音，答案为自写中文。
 - **素材**：旧声景 7 条来自 freesound.org，均为 CC0（逐条来源见第三节）；新增语音 / 音效为本项目自制，无第三方素材许可。
 - **致谢**：东南大学官网、校史馆、四牌楼校区管委会、校友总会、图书馆等公开资料（完整 56 条来源与访问记录见 `../story-design/research-seu.md` §10）；freesound.org 的 7 位原作者（见第三节）；以及为本作资料核对、设计评审与测试出力的每位成员。
@@ -88,7 +90,7 @@
 所以缺这条台词不是断链，只是少了一次明确的告知。**如果有人能装好 edge-tts，
 补一句 `L_SIGN_04` 并把 `sign_corner` 指过去，体验会更好**——这一步留给 T5 或队长决定。
 
-> 三关版补记（2026-12-22）：第 1 关已新增 `sign_slip` → `L_SIGN_SLIP`（321 号借阅条）；`L_SIGN_04` 仍未补，本段关于路口牌缺少方向信息的记录保留作历史。三关版 `lines.csv` 共 107 条（旧 27 + 新 80），合入 main 后为 115 条（+7 条 `S_TOUCH_*`），见第七节。
+> 三关版补记（2026-12-22）：第 1 关已新增 `sign_slip` → `L_SIGN_SLIP`（321 号借阅条）；`L_SIGN_04` 仍未补，本段关于路口牌缺少方向信息的记录保留作历史。三关版 `lines.csv` 共 107 条（旧 27 + 新 80），合入 main 后为 114 条（+7 条 `S_TOUCH_*`），现实向 v2/v3 后为 121 条，见第七节。
 
 ---
 
@@ -241,14 +243,14 @@ schema.md 自己规定"若发现不一致，以 contracts.js 为准并立即修�
 
 ## 七、三关版 / 合并 main 新增语音、音效与鸣谢（2026-12-22）
 
-### 7.1 语音：115 条（旧 27 + 三关新 80 + 合并 main 7）
+### 7.1 语音：121 条（旧 27 + 三关新 80 + 合并 main 7 + v2/v3 增补 7）
 
-- `content/lines.csv` / `content/lines.json`：115 条，id 无重复；`lines.json` 是 id → 文本，供缺 mp3 时浏览器 TTS 兜底，也用于读屏字幕。
-- `assets/voice/`：115 个 mp3，共 **4.53 MB**（4,745,952 B）；`assets/voice/manifest.json` 记录 `{text, hash, voice}`，与 CSV 同步。
+- `content/lines.csv` / `content/lines.json`：121 条，id 无重复；`lines.json` 是 id → 文本，供缺 mp3 时浏览器 TTS 兜底，也用于读屏字幕。
+- `assets/voice/`：121 个 mp3，共 **5.07 MB**（5,311,296 B）；`assets/voice/manifest.json` 记录 `{text, hash, voice}`，与 CSV 同步。
 - 原有 27 条未覆盖（mtime 仍为 2026-12-21 23:19:13）；三关版新增 80 条（S1 7 / S2 21 / S3 52）；合入 main 再增 7 条 `S_TOUCH_*`（`S_TOUCH_BIKES`、`S_TOUCH_LAMP`、`S_TOUCH_BIN`、`S_TOUCH_PLANTER`、`S_TOUCH_WALL`、`S_TOUCH_GENERIC`、`S_TOUCH_NOTHING`）。均由 `tools/tts_build.py` 调用 **edge-tts** 生成；音色以 `xiaoxiao` 为主，陈老师 / 磁带 / 旧盲文用 `yunjian`。
-- 复现：`python tools/tts_build.py`（幂等，只补缺失 / 变更）；`python tools/tts_build.py --list` 应为「需要合成 0 条 / 跳过 115 / 失败 0」。
+- 复现：`python tools/tts_build.py`（幂等，只补缺失 / 变更）；`python tools/tts_build.py --list` 应为「需要合成 0 条 / 跳过 121 / 失败 0」。
 - 运行期缺 mp3 时的兜底：`src/speech/voice.js` 读 `content/lines.json` 的真实文本走 `speechSynthesis`（`fallbackTts`），仍按同一队列发 `SPEAK_STARTED / SPEAK_ENDED`；不会静音卡死。
-- 说明：115 条中有 4 条是既有遗留（`L_TASK_01`、`L_TASK_SIGN`、`L_TRAFFIC_HINT`、`L_ARRIVE`），三关版 `src/` 与 `content/` 未再引用，但台词与 mp3 原样保留（总数仍按 114 计）；`S_TOUCH_*` 7 条与 `src/game/touch.js` 的触感文案一一对应（5 种障碍 + 通用 + 空手）。
+- 说明：121 条中有 4 条是既有遗留（`L_TASK_01`、`L_TASK_SIGN`、`L_TRAFFIC_HINT`、`L_ARRIVE`），三关版 `src/` 与 `content/` 未再引用，但台词与 mp3 原样保留（总数仍按 121 计）；`S_TOUCH_*` 7 条与 `src/game/touch.js` 的触感文案一一对应（5 种障碍 + 通用 + 空手）。
 
 ### 7.2 第三关新增 7 条合成拟音
 
@@ -289,7 +291,7 @@ schema.md 自己规定"若发现不一致，以 contracts.js 为准并立即修�
 
 ### 7.4 旧登记中仍需保留的说明
 
-- 第一至六节的旧素材来源（freesound 7 条 CC0）、第 1 关文案与几何数据仍然有效；其中「27 条台词」是 11-22 的状态，三关版为 108 条，合入 main 后为 115 条。
+- 第一至六节的旧素材来源（freesound 7 条 CC0）、第 1 关文案与几何数据仍然有效；其中「27 条台词」是 11-22 的状态，三关版为 114 条，现实向 v3 后为 121 条。
 - 第一节里「当时装不上 edge-tts」是 11-22 的环境；12-22 三关版已用 edge-tts 补齐 80 条，合并 main 后再加 7 条 `S_TOUCH_*`，并新增 `content/lines.json`。
 - 第四节的两处「待团队确认」已处理：`contracts.js` 已补 `obstacleId`；`materials.MANIFEST` 已扩展到 14 条（旧 7 + 新 7）。
 - 三关版 / 合并 main 后涉及的实现细节与已知限制，以 `../implementation/` 的报告（含 `bug-review.md`）与 `../implementation/test-report.md`（合并前历史）、`../implementation/merge-test-report.md`（2026-12-22，0 失败）为准。
