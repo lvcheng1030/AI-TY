@@ -241,8 +241,8 @@ ok(listeningLineIds.has('L_S3_ZONE_HALL') && listeningLineIds.has('L_S3_RECORD')
 section('3. 剧情 JSON：sceneId、条目结构、voice 闭合');
 const storySpecs = [
   ['story1', story1, 'dorm_to_teach', 6, 0],
-  ['story321', story321, 'braille_reading_room', 7, 14],
-  ['story3', story3, 'sipailou_last_beat', 6, 12]
+  ['story321', story321, 'braille_reading_room', 7, 17],
+  ['story3', story3, 'sipailou_last_beat', 6, 15]
 ];
 for (const [name, st, sceneId, introN, outroN] of storySpecs) {
   eq(st.sceneId, sceneId, `${name}.sceneId === ${sceneId}`);
@@ -265,6 +265,18 @@ ok(story1.intro[1].text.includes('视障学生'), 'story1 明写「视障学生�
 ok(story3.intro[0].text.includes('虚构'), 'story3.intro[0] 是可听的虚构声明');
 eq(story3.outro[0].text, '「绿灯，请通行。」', 'story3.outro[0].text === 「绿灯，请通行。」');
 eq(story3.outro[0].voice, 'L_S3_GREEN', 'story3.outro[0].voice === L_S3_GREEN（crossing_green 不得再含人声）');
+eq(story3.outro[1].voice, 'L_S3_GREEN_AFTER', 'story3.outro[1].voice === L_S3_GREEN_AFTER');
+for (const id of ['L_S2_OUT_10B','L_S2_OUT_11B','L_S2_OUT_13B','L_S3_OUT_07B','L_S3_OUT_09B','L_S3_GREEN_AFTER']) {
+  ok(lineIds.has(id), `v3 新增台词 ${id} ∈ lines.csv`);
+}
+for (const id of ['L_S3_HALL','L_S3_MEIAN']) ok(!linesJson[id].includes('按空格'), `${id} 世界内文本不含「按空格」`);
+ok(linesJson.L_S2_OUT_11.includes('都看不见'), 'L_S2_OUT_11 写明三人看不见');
+ok(!linesJson.L_S2_OUT_13.includes('私人的托付'), 'L_S2_OUT_13 去「私人的托付」');
+ok(!linesJson.L_S3_OUT_05.includes('不是秘密'), 'L_S3_OUT_05 旧盲文不自证「不是秘密」');
+ok(!linesJson.L_S3_OUT_09.includes('翻回正面'), 'L_S3_OUT_09 不再「翻回正面」');
+ok(!linesJson.L_S3_OUT_11.includes('空白磁带'), 'L_S3_OUT_11 不再「空白磁带」');
+ok(!linesJson.L_S3_IN_01.includes('夜间入校'), 'L_S3_IN_01 不再说「夜间入校」');
+
 
 /* ============================== 4. 场景 1 回归锁 ============================== */
 section('4. scene1 回归锁（3 个任务 / 无 read_slip / sign_slip 可读）');
@@ -289,12 +301,12 @@ ok((scene1.tasks || []).every((t) => t.id !== 'sign_slip'), 'sign_slip 不是任
 /* ============================== 5. lines / 语音 / 音效资产 ============================== */
 section('5. lines.csv / lines.json / manifest / 语音 mp3 / 音效 MANIFEST');
 eq(JSON.stringify(csvHeader), JSON.stringify(['id', 'text', 'voice', 'scene']), 'lines.csv 表头 id,text,voice,scene');
-eq(csv.length, 115, 'lines.csv 115 条');
-eq(lineIds.size, 115, 'lines.csv id 无重复');
+eq(csv.length, 121, 'lines.csv 121 条');
+eq(lineIds.size, 121, 'lines.csv id 无重复');
 ok(csv.every((r) => r.id && r.text.trim() && r.voice), 'lines.csv 每行 id/text/voice 非空');
 
 const voiceFiles = readdirSync(P('assets/voice')).filter((f) => f.endsWith('.mp3'));
-eq(voiceFiles.length, 115, 'assets/voice 下 115 个 mp3');
+eq(voiceFiles.length, 121, 'assets/voice 下 121 个 mp3');
 const missingVoice = [];
 const badVoice = [];
 for (const r of csv) {
@@ -311,11 +323,11 @@ ok(badVoice.length === 0, '所有 mp3 非空且帧头正常（ID3 / MPEG sync）
 const extraMp3 = voiceFiles.filter((f) => !lineIds.has(f.slice(0, -4)));
 ok(extraMp3.length === 0, 'assets/voice 没有 lines.csv 之外的多余 mp3', extraMp3.slice(0, 10));
 
-eq(Object.keys(linesJson).length, 115, 'content/lines.json 115 条');
+eq(Object.keys(linesJson).length, 121, 'content/lines.json 121 条');
 ok(csv.every((r) => linesJson[r.id] === r.text), 'lines.json 与 lines.csv 的 id→text 完全一致');
 ok(Object.keys(linesJson).every((id) => lineIds.has(id)), 'lines.json 没有多余 id');
 
-eq(Object.keys(voiceManifest).length, 115, 'assets/voice/manifest.json 115 条');
+eq(Object.keys(voiceManifest).length, 121, 'assets/voice/manifest.json 121 条');
 let manifestBad = [];
 for (const r of csv) {
   const m = voiceManifest[r.id];

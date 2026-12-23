@@ -72,10 +72,11 @@ const story3 = content('story3.json');
 const scene1 = content('scene1.json');
 const scene2 = content('scene2.json');
 const scene3 = content('scene3.json');
+const lineTexts = content('lines.json');
 
 const S1_LINE = '你到了教学楼。值班室没有人，窗台上压着 321 号借阅条：借阅人，陈砚。';
 const S2_LINE = '磁带停了。最后一页还空着；书里的便条，指向四牌楼。';
-const S3_LINE = '最后一页，写下了今晚听见的这一行。三格听印都满了；明天要交的《校园夜路》调查，可以交了。';
+const S3_LINE = '最后那张续页上，写下了今晚听见的这一行。三格听印都满了；明天要交的《校园夜路》调查，可以交了。';
 
 /* ------------------------------ 日志 / 断言 ------------------------------ */
 const log = (...a) => { if (!opt.quiet) console.log(`[${((Date.now() - T0) / 1000).toFixed(1).padStart(6)}s]`, ...a); };
@@ -544,6 +545,38 @@ async function assertStartPage() {
   check(info.note.includes('虚构') && info.note.includes('路线'), '开始页有虚构/路线压缩声明', info.note);
   check(info.body.includes('视障学生'), '开始页明写主角是视障学生');
   check(info.body.includes('第三关《最后一拍》') && info.body.includes('听满三格听印'), '开始页三关说明含第三关《最后一拍》');
+  check(info.body.includes('续页') && info.body.includes('旧资料室'), '开始页 v3 文案含「旧资料室」「续页」');
+  check(info.note.includes('四牌楼与西门为真实地名') && info.note.includes('旧资料室与西门外路口事故均为虚构') && !info.note.includes('夜间入校'),
+    '开始页 v3 声明：四牌楼与西门为真实地名 / 旧资料室与路口事故虚构 / 无「夜间入校」', info.note);
+  // ---- v3 现实向 B-lite：story 句数/新增行顺序/关键新文案（静态 check_scene3 200 项已覆盖，e2e 也锁）----
+  check(story1.intro.length === 6 && !story1.outro, 'v3 story1 句数 6 / 0', { intro: story1.intro.length });
+  check(story321.intro.length === 7 && story321.outro.length === 17, 'v3 story321 句数 7 / 17', { intro: story321.intro.length, outro: story321.outro.length });
+  check(story3.intro.length === 6 && story3.outro.length === 15, 'v3 story3 句数 6 / 15', { intro: story3.intro.length, outro: story3.outro.length });
+  check(story3.outro[0].voice === 'L_S3_GREEN' && story3.outro[1].voice === 'L_S3_GREEN_AFTER',
+    'v3 story3 outro[0..1] = L_S3_GREEN → L_S3_GREEN_AFTER', story3.outro.slice(0, 3).map((x) => x.voice));
+  const o321 = story321.outro.map((x) => x.voice);
+  check(o321.indexOf('L_S2_OUT_10B') === o321.indexOf('L_S2_OUT_10') + 1
+    && o321.indexOf('L_S2_OUT_11B') === o321.indexOf('L_S2_OUT_11') + 1
+    && o321.indexOf('L_S2_OUT_13B') === o321.indexOf('L_S2_OUT_13') + 1,
+    'v3 story321：10B / 11B / 13B 分别紧跟 10 / 11 / 13', o321.join(','));
+  const o3 = story3.outro.map((x) => x.voice);
+  check(o3.indexOf('L_S3_OUT_07B') === o3.indexOf('L_S3_OUT_07') + 1 && o3.indexOf('L_S3_OUT_09B') === o3.indexOf('L_S3_OUT_09') + 1,
+    'v3 story3：07B 紧跟 07、09B 紧跟 09', o3.join(','));
+  const newIds = ['L_S2_OUT_10B', 'L_S2_OUT_11B', 'L_S2_OUT_13B', 'L_S3_OUT_07B', 'L_S3_OUT_09B', 'L_S3_GREEN_AFTER'];
+  check(newIds.every((id) => typeof lineTexts[id] === 'string' && lineTexts[id].length > 0), 'v3 六个新 voice ID 都在 lines.json', newIds.filter((id) => !lineTexts[id]));
+  check(Object.keys(lineTexts).length === 121, 'v3 lines.json 共 121 条', Object.keys(lineTexts).length);
+  check(!lineTexts.L_S3_HALL.includes('按空格') && !lineTexts.L_S3_MEIAN.includes('按空格'), 'v3 世界内牌文 L_S3_HALL / L_S3_MEIAN 不含「按空格」');
+  check(lineTexts.L_S3_HINT_ECHO.includes('按空格') && lineTexts.L_S3_HINT_BEAT.includes('按空格'), 'v3 系统提示 L_S3_HINT_ECHO / L_S3_HINT_BEAT 仍含「按空格」');
+  check(lineTexts.L_S2_OUT_11.includes('都看不见'), 'v3 L_S2_OUT_11 含「都看不见」');
+  check(!lineTexts.L_S2_OUT_13.includes('私人的托付'), 'v3 L_S2_OUT_13 不含「私人的托付」');
+  check(!lineTexts.L_S3_OUT_05.includes('不是秘密'), 'v3 L_S3_OUT_05 不含「不是秘密」');
+  check(!lineTexts.L_S3_OUT_09.includes('翻回正面'), 'v3 L_S3_OUT_09 不含「翻回正面」');
+  check(!lineTexts.L_S3_OUT_11.includes('空白磁带'), 'v3 L_S3_OUT_11 不含「空白磁带」');
+  check(!lineTexts.L_S3_IN_01.includes('夜间入校'), 'v3 L_S3_IN_01 不含「夜间入校」');
+  check(lineTexts.L_S3_GREEN_AFTER.includes('电动车'), 'v3 L_S3_GREEN_AFTER 含「电动车」');
+  check(lineTexts.L_S3_WEST_GO.includes('等了一个灯次'), 'v3 L_S3_WEST_GO 含「等了一个灯次」');
+  check(lineTexts.L_S2_OUT_09.includes('A 面到头'), 'v3 L_S2_OUT_09 = 「A 面到头。磁带停了。」');
+  check(lineTexts.L_SIGN_SLIP.includes('旧借阅条'), 'v3 L_SIGN_SLIP = 「旧借阅条，第 321 号…」');
   log('开始页：三关链接 href/文案/声明 检查通过');
 }
 
@@ -850,7 +883,7 @@ async function scenarioS3({ bestBeforeS3 = null } = {}) {
   await shot('s3-intro');
 
   const stStart = await waitStarted('L_S3_IN_01', 15000);
-  const enEvent = await waitEnded('L_S3_IN_01', 25000); // v2：L_S3_IN_01 加长到 ≈13.1s
+  const enEvent = await waitEnded('L_S3_IN_01', 30000); // v3：L_S3_IN_01 ≈15.2s
   const keysBeforeAuto = ops.keys;
   const idxObs = await waitFor(async () => { const d = await storyDebug(); return d.idx === 1 ? d : null; }, 'S3 无按键自动推进 idx 0 → 1', { timeout: 5000, interval: 80 });
   const idxAt = await evalJs('performance.now()');
@@ -931,7 +964,7 @@ async function scenarioS3({ bestBeforeS3 = null } = {}) {
 
   const hallEnd = await waitEnded('L_S3_HALL', 30000);
   const hallDur = (hallEnd.t - sHall.t) / 1000;
-  check(hallDur >= 18 && hallDur <= 22, `L_S3_HALL 实际播放 ${hallDur.toFixed(1)}s（≈19.2s）`, hallDur);
+  check(hallDur >= 17.8 && hallDur <= 22, `L_S3_HALL 实际播放 ${hallDur.toFixed(1)}s（v3 去掉「按空格」后 ≈18.2s）`, hallDur);
   await waitFor(async () => (await debug()).stamps[0].phase === 'fx', 'echo 语音结束后 → phase fx', { timeout: 4000, interval: 80 });
   log('echo：语音毕 → 自动进 fx ✓');
   await waitDone('listen_echo', 12000);
@@ -1083,6 +1116,8 @@ async function scenarioS3({ bestBeforeS3 = null } = {}) {
 
   await waitFor(async () => (await storyOn()) === true, '终章 outro 剧情字幕出现（green 3s 后）', { timeout: 45000, interval: 150 });
   await waitStarted('L_S3_GREEN', 6000);
+  const outroDbg = await storyDebug();
+  check(outroDbg.idx === 0 && outroDbg.total === 15, '终章 outro 共 15 句、当前 idx=0（L_S3_GREEN；下一句 L_S3_GREEN_AFTER）', outroDbg);
   const westStarts = await startedIds();
   const iWest = westStarts.lastIndexOf('L_S3_WEST');
   const iGo = westStarts.lastIndexOf('L_S3_WEST_GO');
@@ -1099,10 +1134,12 @@ async function scenarioS3({ bestBeforeS3 = null } = {}) {
   check(greenStarts === 1, 'L_S3_GREEN 人声只开始 1 次（crossing_green 约定为纯提示音）', { starts: greenStarts });
   const vGreen = await voiceState();
   check(vGreen.current === 'L_S3_GREEN' && vGreen.speakingNow === true, '终章第 1 句正播 L_S3_GREEN', { current: vGreen.current });
+  check((await storyDebug()).idx === 0, 'Esc 前仍在 outro[0]（L_S3_GREEN）');
   await shot('s3-outro');
   await sleep(250);
   await tap('Escape'); // 真 Esc 跳 outro
   await waitFor(async () => (await storyOn()) === false, '终章真 Esc 关闭 outro', { timeout: 3000 });
+  check(!(await startedIds()).includes('L_S3_GREEN_AFTER'), 'green 开始后立即 Esc → L_S3_GREEN_AFTER 未开始（v3 新句不被误伤）', (await startedIds()).slice(-4));
   log('终章 outro 真 Esc 跳过 ✓（outro 之前 write_last_page 未发）');
   await waitDone('write_last_page', 5000);
   const recStart = await waitStarted('L_S3_RECORD', 4000);
@@ -1135,10 +1172,14 @@ async function scenarioS3({ bestBeforeS3 = null } = {}) {
   check(dom.a11y.startsWith(S3_LINE), 'S3 a11y 结算 summary 以 resultLine 开头（v2 summaryText）', dom.a11y.slice(0, 60));
   check(dom.nextHidden === true && dom.nextVisible === false && dom.nextHref === null, 'S3 完成后「下一关」隐藏（无下一关）', { hidden: dom.nextHidden, href: dom.nextHref });
   check(dom.noteHidden === false && dom.noteText.includes('虚构') && dom.noteText.includes('路线'), 'S3 结算显示虚构/路线压缩声明', dom.noteText);
+  check(dom.noteText.includes('四牌楼与西门为真实地名') && dom.noteText.includes('旧资料室与西门外路口事故均为虚构') && !dom.noteText.includes('夜间入校'),
+    'S3 结算 DOM 声明为 v3 口径（真实地名/虚构范围/无「夜间入校」）', dom.noteText);
   check(dom.a11y.includes('听印 3 个') && dom.a11y.includes('共 3 个'), 'S3 a11y 结算播报含「听印 3 个，共 3 个」', dom.a11y);
   check(!dom.a11y.includes('评级') && !dom.a11y.includes('得分') && !dom.a11y.includes('最佳'), 'S3 a11y 结算播报不含评级/得分/最佳', dom.a11y);
   check(dom.a11y.includes('虚构'), 'S3 a11y 结算播报带虚构声明', dom.a11y);
-  check(dom.a11y.includes('夜间入校为剧情设定'), 'S3 a11y 含新增声明「夜间入校为剧情设定」', dom.a11y);
+  check(dom.a11y.includes('四牌楼与西门为真实地名'), 'S3 a11y 含 v3 声明「四牌楼与西门为真实地名」', dom.a11y);
+  check(dom.a11y.includes('旧资料室与西门外路口事故均为虚构'), 'S3 a11y 含 v3 声明「旧资料室与西门外路口事故均为虚构」', dom.a11y);
+  check(!dom.a11y.includes('夜间入校'), 'S3 a11y 不再含旧声明「夜间入校为剧情设定」', dom.a11y);
   check(dom.focusId === 't6-again', 'S3 结算页焦点落在 #t6-again', dom.focusId);
   if (bestBeforeS3 !== null) {
     check(dom.best === bestBeforeS3, 'S3 不写 blindbox.best.v1（与进关前一致）', { before: bestBeforeS3, after: dom.best });
@@ -1196,7 +1237,7 @@ async function scenarioS3({ bestBeforeS3 = null } = {}) {
   await sleep(300);
   check((await debug()).stamps[0].queued === true, 'H1a：echo 语音中空格 → queued（等语音毕自动进 fx）');
   const h1aHallEnd = await waitEventAfter('speak:ended', (p) => p.lineId === 'L_S3_HALL', h1aSince, 'H1a：新一局 L_S3_HALL 播完', 30000);
-  check(h1aHallEnd.t - h1aSince >= 18000, `H1a：等到的是本次新播的 L_S3_HALL（since 后 ${((h1aHallEnd.t - h1aSince) / 1000).toFixed(1)}s 才 ended，≈19.2s）`, Math.round(h1aHallEnd.t - h1aSince));
+  check(h1aHallEnd.t - h1aSince >= 17500, `H1a：等到的是本次新播的 L_S3_HALL（since 后 ${((h1aHallEnd.t - h1aSince) / 1000).toFixed(1)}s 才 ended，≈18.2s）`, Math.round(h1aHallEnd.t - h1aSince));
   await waitFor(async () => (await debug()).stamps[0].phase === 'fx', 'H1a：语音毕 → echo fx 开始', { timeout: 4000, interval: 80 });
   await sleep(600); // fx 6.8s 已走 ~0.6s
   check((await debug()).stamps[0].got === false, 'H1a：Esc 前 echo 尚未盖章');
